@@ -49,7 +49,7 @@ export default function MonsterModal({ monster, onClose, tokenImages }) {
               </div>
               <p className="sb-subtitle">{toStr(tamaño)} {toStr(tipo)}, {toStr(alineacion)}</p>
             </div>
-            <Portrait creature={monster} className="portrait-large" tokenImages={tokenImages}/>
+            <Portrait creature={monster} className="portrait-large artwork" tokenImages={tokenImages}/>
           </div>
 
           <hr className="sb-divider" />

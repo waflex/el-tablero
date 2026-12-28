@@ -159,7 +159,7 @@ export function normalizeMonster(raw, tip = '') {
   const accionesEspeciales = (raw.special_abilities ?? raw.traits ?? []).map(flattenDesc)
 
   // Only use illustrations attributed by the Open5e record.
-  const fileUrl = raw.illustration?.file_url
+  const fileUrl = raw.illustration?.file_url ?? raw.img_main
   const img_url = typeof fileUrl === 'string'
     ? (fileUrl.startsWith('https://') ? fileUrl : fileUrl.startsWith('/') ? 'https://api.open5e.com' + fileUrl : null)
     : null

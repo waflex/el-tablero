@@ -1,12 +1,13 @@
 import {useId,useState} from 'react'
-import {getTokenImage,tokenDescriptor,tokenKey} from './tokens'
+import {getTokenImages,tokenDescriptor,tokenKey} from './tokens'
 export default function Portrait({creature,variant='creature',className='',tokenImages={}}) {
- const url=getTokenImage(creature,tokenImages)
- return <span className={'portrait '+variant+' '+className}><PortraitImage key={tokenKey(creature)+'-'+(url??'empty')} url={url} creature={creature} variant={variant}/></span>
+ const urls=getTokenImages(creature,tokenImages)
+ return <span className={'portrait '+variant+' '+className}><PortraitImage key={tokenKey(creature)+'-'+JSON.stringify(urls)} urls={urls} creature={creature} variant={variant}/></span>
 }
-function PortraitImage({url,creature,variant}) {
- const [failed,setFailed]=useState(false)
- if(url&&!failed)return <img src={url} alt={creature?.nombre??creature?.name??'Retrato'} loading="lazy" onError={()=>setFailed(true)}/>
+function PortraitImage({urls,creature,variant}) {
+ const [index,setIndex]=useState(0)
+ const url=urls[index]
+ if(url)return <img key={url} src={url} alt={creature?.nombre??creature?.name??'Retrato'} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setIndex(i=>i+1)}/>
  return <GeneratedToken creature={creature} variant={variant}/>
 }
 // Original vector art, with different silhouettes per family and stable

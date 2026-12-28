@@ -12,9 +12,27 @@ export function tokenDescriptor(creature,variant='creature'){
 export function loadTokenImages(){
  try{const raw=JSON.parse(localStorage.getItem('el-tablero-token-art-v1'));return raw&&typeof raw==='object'&&!Array.isArray(raw)?raw:{}}catch{return {}}
 }
-export function getTokenImage(creature,tokenImages={}){
+// Reuse the external image source used by main, without vendoring images.
+// 2024 uses XMM; legacy MM is the fallback for renamed or missing entries.
+const MIRROR = 'https://raw.githubusercontent.com/5etools-mirror-2/5etools-img/main/bestiary'
+const LEGACY_NAMES = {'Azer Sentinel':'Azer','Animated Rug of Smothering':'Rug of Smothering'}
+export function getTokenImages(creature,tokenImages={}){
  const local=tokenImages[tokenKey(creature)]
- return typeof local==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(local)?local:creature?.img_url??null
+ const candidates=[]
+ if(typeof local==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(local))candidates.push(local)
+ if(typeof creature?.img_url==='string'&&creature.img_url.startsWith('https://'))candidates.push(creature.img_url)
+ // Never query the creature mirror with a player's personal character name.
+ const name=creature?.nombre
+ if(creature?.slug&&typeof name==='string'&&name.trim()){
+  const modern=/2024/i.test(creature.slug+' '+(creature.source??''))
+  const sources=modern?['XMM','MM']:['MM','XMM']
+  for(const source of sources)candidates.push(MIRROR+'/'+source+'/'+encodeURIComponent(name)+'.webp')
+  if(Object.hasOwn(LEGACY_NAMES,name))candidates.push(MIRROR+'/MM/'+encodeURIComponent(LEGACY_NAMES[name])+'.webp')
+ }
+ return [...new Set(candidates)]
+}
+export function getTokenImage(creature,tokenImages={}){
+ return getTokenImages(creature,tokenImages)[0]??null
 }
 // Decode an ordinary raster file locally and normalize/crop to a reusable
 // 256px portrait. No request to an external generator, no SVG uploads.

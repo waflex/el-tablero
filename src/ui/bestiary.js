@@ -2,7 +2,7 @@ import {normalizeMonster} from '../services/open5e.js'
 export const SOURCE = 'https://api.open5e.com/v2/creatures/'
 export function normalizeCreature(raw) {
  const m=normalizeMonster(raw)
- // An original vector token replaces unavailable images; no third-party mirrors.
+ // Portrait resolves the Open5e image, legacy mirror, then original SVG token.
  return {...m,experience_points:raw.experience_points,source:raw.document?.display_name??'Open5e'}
 }
 export async function getCreatures({edition='2024',query='',maxCR,signal,limit=50,page=1}={}) {
