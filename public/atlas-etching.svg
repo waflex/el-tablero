@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 280" fill="none" aria-hidden="true">
+ <g opacity=".64" stroke="#B99B67" stroke-width=".8">
+  <circle cx="335" cy="142" r="118"/>
+  <circle cx="335" cy="142" r="100" stroke-dasharray="2 7"/>
+  <circle cx="335" cy="142" r="77"/>
+  <circle cx="335" cy="142" r="46" stroke-dasharray="1 5"/>
+  <path d="M335 14v256M207 142h256M245 52l180 180M425 52L245 232"/>
+  <path d="m335 24 14 101 104 17-104 17-14 101-14-101-104-17 104-17z"/>
+  <path d="m335 60 11 71 71 11-71 11-11 71-11-71-71-11 71-11z" fill="#B99B67" fill-opacity=".10"/>
+  <path d="m335 88 54 54-54 54-54-54zM335 133l9 9-9 9-9-9z" fill="#B99B67" fill-opacity=".18"/>
+  <path d="M28 37q66-11 106 17t72 66q35 39 67 31M12 55q61-13 112 13t82 68q26 34 61 26M4 83q59-5 101 16t63 57q28 38 78 31M9 110q60-6 92 22t67 55q37 34 76 21M20 143q51-5 85 33t65 40q34 17 73 9" stroke-dasharray="3 4"/>
+  <path d="M36 254h146M36 260v-12m36 12v-8m37 8v-12m36 12v-8m37 8v-12"/>
+  <path d="M27 26H4v23m450-23h22v23M27 272H4v-23m450 23h22v-23"/>
+ </g>
+ <g fill="#B99B67" font-size="10" font-family="serif" text-anchor="middle" opacity=".78"><text x="335" y="10">N</text><text x="335" y="279">S</text><text x="200" y="145">O</text><text x="470" y="145">E</text></g>
+</svg>
