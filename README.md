@@ -19,3 +19,9 @@ pnpm build
 
 Fuentes: [Open5e](https://open5e.com/api-docs/), [SRD](https://dnd.wizards.com/resources/systems-reference-document), [D&D Basic Rules 2024: DM's Toolbox](https://www.dndbeyond.com/sources/dnd/br-2024/dms-toolbox).
 El contenido SRD se obtiene vía Open5e; cada ficha identifica la fuente. No se redistribuyen imágenes de manuales comerciales desde mirrors.
+
+### Mapa y tokens
+- Una única cuadrícula de 15 × 10 casillas de 50 unidades SVG. El mismo layout define suelo, columnas, posiciones de fichas y clics; no se puede colocar una ficha encima de otra ni sobre un obstáculo. El movimiento todavía es manual (sin cálculo de distancia/alcance de reglas).
+- El generador interno usa un retrato Open5e cuando viene informado, o un token SVG original que cambia según familia, identidad y color. Se utiliza exactamente el mismo retrato para fichas, listas y mapa.
+- En la ficha de criatura o desde el retrato de la party se puede cargar PNG/JPG/WebP propio o autorizado. Se recorta a 256×256 de forma local y se guarda por identidad en localStorage; no se sube a un servidor. No se restablecen los mirrors externos de arte comercial.
+- La consulta de los 331 registros del SRD 2024 al 28/12/2026 devolvió `illustration: null` en todos ellos; por eso el fallback es importante.

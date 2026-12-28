@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import Portrait from '../ui/Portrait'
 const toStr = (val) => {
   if (!val) return ''
   if (typeof val === 'string') return val
@@ -20,7 +21,7 @@ function mod(v) {
   return m >= 0 ? `+${m}` : `${m}`
 }
 
-export default function MonsterModal({ monster, onClose }) {
+export default function MonsterModal({ monster, onClose, tokenImages }) {
   useEffect(() => { const escape = event => { if (event.key === 'Escape') onClose() }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape) }, [onClose])
   const {
     nombre, tipo, tamaño, cr, alineacion,
@@ -48,14 +49,7 @@ export default function MonsterModal({ monster, onClose }) {
               </div>
               <p className="sb-subtitle">{toStr(tamaño)} {toStr(tipo)}, {toStr(alineacion)}</p>
             </div>
-            {img_url && (
-              <img
-                src={img_url}
-                alt={nombre}
-                style={{ width: 72, height: 72, objectFit: 'cover', borderRadius: 4, border: '1px solid var(--color-cream-200)', flexShrink: 0 }}
-                onError={e => { e.currentTarget.style.display = 'none' }}
-              />
-            )}
+            <Portrait creature={monster} className="portrait-large" tokenImages={tokenImages}/>
           </div>
 
           <hr className="sb-divider" />

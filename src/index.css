@@ -73,3 +73,19 @@ footer{padding:15px 24px;color:var(--c-muted);font-size:11px;text-align:center;b
 @media(max-width:1250px){.constructor-layout{grid-template-columns:270px minmax(0,1fr)}.detail{grid-column:2}.constructor-layout .controls{grid-row:span 2}.combat-layout{grid-template-columns:230px minmax(0,1fr)}.combat-layout>aside:last-child{grid-column:2}.topbar{gap:10px}.topbar nav button{padding:10px 8px}.section-head{flex-wrap:wrap}}
 @media(max-width:820px){.topbar{flex-wrap:wrap;padding:12px 15px}.topbar nav{order:3;width:100%;justify-content:space-between;gap:0}.topbar nav button{font-size:12px;padding:8px 5px}.topbar nav svg{display:none}.brand strong{font-size:19px}.brand small{font-size:9px}.workspace{padding:15px}.constructor-layout,.combat-layout,.party-layout{grid-template-columns:1fr}.detail,.combat-layout>aside:last-child{grid-column:auto}.constructor-layout .controls{grid-row:auto}.panel{padding:16px}.scene-heading{flex-wrap:wrap}.member-edit{grid-template-columns:repeat(4,minmax(0,1fr))}.member-edit .portrait{grid-column:span 1}.member-edit label:nth-child(2){grid-column:span 3}.member-edit label:nth-child(3){grid-column:span 4}.creature-row{grid-template-columns:minmax(0,1fr) auto auto}.creature-row .quantity{grid-row:2;grid-column:1/2;justify-self:start}.creature-row>strong{grid-row:2;grid-column:2}.creature-row .small-button{grid-row:2;grid-column:3}.creature-row .cr{grid-column:2/4}.party-list{grid-template-columns:repeat(auto-fit,minmax(130px,1fr))}.combat-layout>aside:first-child .combatant{display:inline-grid;width:calc(50% - 7px);margin:4px 3px}.combatant{grid-template-columns:36px 1fr}.combatant .portrait{width:34px;height:34px}.combatant>small{grid-column:2}.map-token .portrait{border-width:1px}.sb-abilities{grid-template-columns:repeat(3,1fr)}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Single map grid: every SVG floor tile is exactly CELL units and every
+   button occupies the corresponding CSS-grid cell. No decorative second grid. */
+.tactical-map{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));aspect-ratio:var(--map-ratio,15/10);width:100%;height:auto;isolation:isolate}
+.map-decoration{width:100%;height:100%;display:block}
+.map-cell{border-right:1px solid #98ad9155;border-bottom:1px solid #98ad9155;min-width:0;min-height:0;padding:0;opacity:1!important}
+.map-cell.blocked{border-color:transparent;cursor:default}
+.map-cell:disabled:not(.blocked){cursor:default}
+.map-cell:hover:not(:disabled){background:#b9d0a333;outline:1px solid var(--c-green)}
+.map-cell:disabled:hover{background:none;outline:none}
+.map-token{display:grid;place-items:center;align-self:stretch;justify-self:stretch;padding:0;width:100%;height:100%;max-width:none;max-height:none;min-width:0;min-height:0}
+.map-token .portrait{width:76%;height:auto;aspect-ratio:1;max-width:100%;max-height:100%;overflow:hidden;border-width:2px}
+.map-token.selected{outline:2px solid var(--c-gold);outline-offset:-3px}
+.portrait .fallback-portrait{display:block}
+.portrait img{object-fit:cover;object-position:center}
+.token-generator{display:grid;gap:8px}.token-generator-row{display:flex;gap:12px;align-items:center}.token-generator-row strong,.token-generator-row small{display:block}.token-generator-row strong{font-size:13px}.token-generator input[hidden]{display:none}.party-token-button{border:0;padding:0;background:none}.party-token-editor{grid-column:1/-1;padding:12px;background:var(--c-inset);border:1px solid var(--c-border)}
