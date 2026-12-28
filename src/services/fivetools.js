@@ -3,6 +3,7 @@
 // by the user; retain encounter mechanics, not the books' narrative text.
 import {normalizeMonster} from './open5e.js'
 import {crNumber} from '../ui/encounter.js'
+import {buildFiveToolsStatblock} from './fivetools-statblock.js'
 
 const BASE='https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/bestiary/'
 const ART='https://raw.githubusercontent.com/5etools-mirror-3/5etools-img/main/bestiary/'
@@ -46,13 +47,15 @@ export function normalizeFiveToolsCreature(raw){
  }
  const type=typeof raw.type==='object'?raw.type?.type:raw.type
  const size=Array.isArray(raw.size)?raw.size[0]:raw.size
+ const mechanics=buildFiveToolsStatblock(raw)
+ if(mechanics.proficiency==null&&Number.isFinite(parsed)&&parsed>=0&&parsed<=30)mechanics.proficiency=2+Math.floor(Math.max(0,parsed-1)/4)
  const norm=normalizeMonster({
   key:'5etools:'+source+':'+name.toLowerCase(),name,type:capitalize(type),size:sizes[size]??'',challenge_rating_text:Number.isFinite(parsed)?String(cr):'—',
   hit_points:hp,armor_class:ac,speed:{...speed,unit:'feet'},
   strength:raw.str,dexterity:raw.dex,constitution:raw.con,intelligence:raw.int,wisdom:raw.wis,charisma:raw.cha,
   passive_perception:raw.passive,alignment:'',
  })
- return {...norm,catalog:'5etools',source:'5e.tools · '+source,source_code:source,
+ return {...norm,alineacion:mechanics.alignment||'—',sentidos:[...mechanics.senses,mechanics.passive!=null?'Percepción pasiva '+mechanics.passive:''].filter(Boolean).join(', '),idiomas:mechanics.languages.join(', ')||'—',acciones:mechanics.actions,accionesEspeciales:mechanics.traits,mechanics,environments:mechanics.environments,catalog:'5etools',source:'5e.tools · '+source,source_code:source,
   source_label:labels[source]??source,source_page:Number.isInteger(raw.page)?raw.page:null,
   source_url:'https://5e.tools/bestiary.html#'+encodeURIComponent(name.toLowerCase())+'_'+encodeURIComponent(source.toLowerCase()),
   img_url:ART+encodeURIComponent(source)+'/'+encodeURIComponent(name)+'.webp',
@@ -66,7 +69,7 @@ export function filterFiveTools(rows,{query='',page=1,limit=24}={}){
  const start=(Math.max(1,page)-1)*limit
  return {rows:matching.slice(start,start+limit),count:matching.length,next:start+limit<matching.length}
 }
-export async function getFiveToolsCreatures({book,query='',page=1,limit=24,signal}){
+export async function getFiveToolsBookRows(book,signal){
  const books=await getFiveToolsBooks(signal)
  const entry=books.find(b=>b.code===book)
  if(!entry)throw new Error('Selecciona un libro válido.')
@@ -77,5 +80,8 @@ export async function getFiveToolsCreatures({book,query='',page=1,limit=24,signa
   rows=data.monster.map(normalizeFiveToolsCreature).filter(Boolean).sort((a,b)=>a.nombre.localeCompare(b.nombre))
   if(!signal?.aborted)bookCache.set(book,rows)
  }
- return filterFiveTools(rows,{query,page,limit})
+ return rows
+}
+export async function getFiveToolsCreatures({book,query='',page=1,limit=24,signal}){
+ return filterFiveTools(await getFiveToolsBookRows(book,signal),{query,page,limit})
 }

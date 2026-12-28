@@ -12,7 +12,7 @@ test('normalizes external mechanics and source without book text',()=>{
  assert.equal(m.cr,'1/4');assert.equal(m.hp,20);assert.equal(m.ca,14)
  assert.equal(creatureXP(m),50);assert.equal(m.velocidad,'25 ft., fly 40 ft.')
  assert.equal(m.source_page,12);assert.equal(m.source_url,'https://5e.tools/bestiary.html#example%20guardian_xmm')
- assert.equal(m.encounter_ready,true);assert.deepEqual(m.accionesEspeciales,[])
+ assert.equal(m.encounter_ready,true);assert.equal(m.accionesEspeciales[0].name,'Placeholder');assert.equal(m.accionesEspeciales[0].mechanics.hit.length,0)
  assert(!JSON.stringify(m).includes('Text should not be copied'))
  assert.equal(getTokenImages(m).length,1);assert(getTokenImages(m)[0].includes('/XMM/Example%20Guardian.webp'))
  const summary=summarize([{...m,quantity:2}],{edition:'2024',players:4,level:3,difficulty:2});assert.equal(summary.used,100)
