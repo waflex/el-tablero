@@ -1,22 +1,62 @@
-import {useState} from 'react'
+import {useEffect,useMemo,useState} from 'react'
 import Icon from './Icon'
 import Portrait from './Portrait'
 import TacticalMap from './TacticalMap'
-import {placeCombatants,canPlace} from './map'
-const initTokens=(party,monsters)=>{
- const allies=party?.members.map(m=>({...m,side:'ally',maxHP:m.hp,currentHP:m.hp}))??[]
- const enemies=monsters.flatMap(m=>Array.from({length:m.quantity??1},(_,i)=>({...m,id:m.slug+'-'+i,name:m.nombre,role:'CR '+m.cr,initiative:0,maxHP:Number(m.hp)||1,currentHP:Number(m.hp)||1}))).slice(0,30)
- return placeCombatants(allies,enemies).sort((a,b)=>(b.initiative??0)-(a.initiative??0))
+import {distanceFeet,reachableCells} from './map'
+import {createCombat,startCombat,activeToken,moveToken,nextTurn,resolveAction,autoTurn,adjustHP,canUseAction} from './combat-engine'
+const effectLabel={restrained:'Restringido',stunned:'Aturdido',slowed:'Ralentizado'}
+const kinds={attack:'Ataque',save:'Salvación',heal:'Curación',control:'Control'}
+const resultText={ally:'Victoria de los aventureros',enemy:'Victoria de los enemigos',draw:'Combate inconcluso'}
+function ActionLabel({action:a}){
+ return <><strong>{a.name}</strong><small>{kinds[a.kind]} · {a.range} pies{a.longRange>a.range?' / '+a.longRange:''}{a.kind==='attack'?' · '+(a.bonus>=0?'+':'')+a.bonus+' al impacto':a.kind==='save'||a.kind==='control'?' · CD '+a.dc:''}{a.recharge?' · Recarga '+a.recharge+'–6':''}{a.uses?' · '+a.uses+' usos':''}</small><small>{a.damage.map(d=>d.dice+' '+d.type).join(' + ')}{a.kind==='control'?' · '+effectLabel[a.effect]:''}{a.manualEffect?' · Efectos extra manuales':''}</small></>
 }
-export default function Simulator({party,monsters,onBack,onModal,tokenImages}) {
- const [tokens,setTokens]=useState(()=>initTokens(party,monsters))
- const [turn,setTurn]=useState(0),[round,setRound]=useState(1),[selected,setSelected]=useState(tokens[0]?.id),[category,setCategory]=useState('Ataques'),[log,setLog]=useState(['Mesa preparada. Ajusta posiciones y PV manualmente.'])
- const active=tokens[turn],focus=tokens.find(t=>t.id===selected)??active
- const record=msg=>setLog(old=>[msg,...old].slice(0,30))
- const move=(x,y)=>{if(!focus||!canPlace(tokens,focus.id,x,y))return;setTokens(old=>old.map(t=>t.id===focus.id?{...t,x,y}:t));record(focus.name+' cambia de posición.')}
- const hp=(delta)=>{if(!focus)return;setTokens(old=>old.map(t=>t.id===focus.id?{...t,currentHP:Math.min(t.maxHP,Math.max(0,t.currentHP+delta))}:t))}
- const next=()=>{if(!tokens.length)return;const n=(turn+1)%tokens.length;setTurn(n);setSelected(tokens[n].id);if(n===0)setRound(r=>r+1);record('Turno: '+tokens[n].name)}
- const cards=(side)=>tokens.filter(t=>t.side===side).map(t=><button key={t.id} className={'combatant '+(selected===t.id?'selected':'')} onClick={()=>setSelected(t.id)}><Portrait variant={t.side} creature={t} tokenImages={tokenImages}/><span><strong>{t.name}</strong><small>{t.role}</small><span className="hpbar"><i style={{width:100*t.currentHP/t.maxHP+'%'}}/></span></span><small>{t.currentHP}/{t.maxHP} PV</small></button>)
- if(!tokens.length)return <div className="panel empty"><Icon name="map" size={58}/><h2>Prepara el encuentro</h2><p>Selecciona una party y criaturas en el constructor.</p><button onClick={onBack} className="button">Volver al constructor</button></div>
- return <><div className="scene-heading"><div><p className="eyebrow">LIBRO DE COMBATE</p><h1>La mesa de combate</h1><p>Prototipo manual: sin automatización de ataques ni reglas todavía. Máximo 30 enemigos visibles.</p></div><button className="button" onClick={onBack}>Volver al constructor</button></div><div className="combat-layout"><aside className="panel"><h2>La party</h2><p className="subtle">{party?.name??'Sin party'}</p><div className="ornament"/>{cards('ally')}<div className="ornament"/><h2>Ronda {round}</h2><p>Turno: {active?.name??'—'}</p><button className="button primary wide" onClick={next}>Finalizar turno</button></aside><div className="map-column"><section className="panel map-panel"><div className="section-head"><div><p className="eyebrow">MAPA TÁCTICO</p><h2>Ruinas del templo</h2></div><span className="badge">1 casilla · 5 pies</span></div><TacticalMap tokens={tokens} selected={selected} onSelect={setSelected} onMove={move} tokenImages={tokenImages}/><p className="subtle map-help">Selecciona una ficha y luego una casilla transitable vacía para moverla.</p></section><section className="panel"><div className="section-head"><h2><Icon name="sword"/> Acciones</h2><span className="subtle">Vista de diseño</span></div><div className="tabs">{['Ataques','Hechizos','Control','Invocación'].map(c=><button key={c} className={category===c?'selected':''} onClick={()=>setCategory(c)}>{c}</button>)}</div><p className="subtle">Categoría: {category}. La resolución automática se construirá como motor de reglas en otra fase.</p></section></div><aside className="panel"><h2>Enemigos</h2><div className="ornament"/>{cards('enemy')}<div className="ornament"/><h2>{focus?.name??'Selecciona una criatura'}</h2>{focus&&<><p>PV: {focus.currentHP} / {focus.maxHP}</p><div className="flex-actions"><button className="button" onClick={()=>hp(-1)}>− PV</button><button className="button" onClick={()=>hp(1)}>+ PV</button>{focus.side==='enemy'&&focus.nombre&&<button className="button" onClick={()=>onModal(focus)}><Icon name="book"/> Ficha</button>}</div></>}<h3>Registro</h3><ul className="combat-log">{log.map((l,i)=><li key={i}>{l}</li>)}</ul></aside></div></>
+export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
+ const [game,setGame]=useState(()=>createCombat(party,monsters)),[selected,setSelected]=useState(null),[targetId,setTargetId]=useState(null),[actionId,setActionId]=useState(''),[mode,setMode]=useState('enemies'),[playing,setPlaying]=useState(false),[feedback,setFeedback]=useState(''),[delta,setDelta]=useState(1),[confirmReset,setConfirmReset]=useState(false)
+ const active=activeToken(game),focus=game.tokens.find(t=>t.id===selected)??active??game.tokens[0]
+ const action=active?.combatActions.find(a=>a.id===actionId)??active?.combatActions[0]
+ const options=game.tokens.filter(t=>t.currentHP>0&&active&&(action?.kind==='heal'?t.side===active.side:t.side!==active.side))
+ const target=options.find(t=>t.id===targetId)??options[0]
+ const automatic=game.phase==='combat'&&playing&&(mode==='all'||mode==='enemies'&&active?.side==='enemy')
+ const reachable=useMemo(()=>game.phase==='combat'&&active?reachableCells(game.tokens,active.id,game.movement):null,[game.phase,game.tokens,active?.id,game.movement])
+ useEffect(()=>{if(!automatic)return;const t=setTimeout(()=>{setGame(s=>autoTurn(s));setFeedback('')},700);return()=>clearTimeout(t)},[automatic,game])
+ useEffect(()=>{if(game.phase==='finished')setPlaying(false)},[game.phase])
+ useEffect(()=>{if(game.phase==='combat'&&active){setSelected(active.id);setActionId('');setFeedback('')}},[active?.id,game.phase])
+ const canDrag=id=>game.phase==='setup'||(game.phase==='combat'&&!automatic&&active?.id===id)
+ const pick=id=>{setSelected(id);if(id!==active?.id)setTargetId(id);setFeedback('')}
+ function move(id,x,y){
+  if(!canDrag(id))return
+  setGame(state=>moveToken(state,id,x,y).state)
+  const check=moveToken(game,id,x,y)
+  setFeedback(check.error??'');if(!check.error)setSelected(id)
+ }
+ function attack(){
+  const result=resolveAction(game,action?.id,target?.id)
+  setGame(result.state);setFeedback(result.error??'')
+ }
+ function start(){const next=startCombat(game);if(next===game)setFeedback('Necesitas al menos un aventurero y un enemigo.');else{setGame(next);setSelected(activeToken(next)?.id);setFeedback('')}}
+ function reset(){setPlaying(false);setGame(createCombat(party,monsters));setSelected(null);setTargetId(null);setFeedback('');setConfirmReset(false)}
+ const cards=side=>game.tokens.filter(t=>t.side===side).map(t=><button key={t.id} className={'combatant '+(focus?.id===t.id?'selected':'')+(active?.id===t.id&&game.phase==='combat'?' turn-current':'')+(t.currentHP===0?' combatant-defeated':'')+(target?.id===t.id&&game.phase==='combat'?' target-current':'')} onClick={()=>pick(t.id)}><Portrait variant={t.side} creature={t} tokenImages={tokenImages}/><span><strong>{t.name}</strong><small>{t.role||'PJ'} · CA {t.ac} · Ini. {t.initiative}</small><span className="hpbar"><i style={{width:100*t.currentHP/t.maxHP+'%'}}/></span>{t.conditions.length>0&&<small>{t.conditions.map(c=>effectLabel[c.type]??c.type).join(', ')}</small>}</span><small>{t.currentHP}/{t.maxHP} PV</small></button>)
+ if(!game.tokens.length)return <div className="panel empty"><Icon name="map" size={58}/><h2>Prepara el encuentro</h2><p>Selecciona una party y criaturas en el constructor.</p><button onClick={onBack} className="button">Volver al constructor</button></div>
+ const invalid=canUseAction(game,action,target)
+ return <><div className="scene-heading"><div><p className="eyebrow">LIBRO DE COMBATE</p><h1>La mesa de combate</h1><p>Simulación local por turnos · D&D simplificado · Hasta 30 enemigos.</p></div><div className="flex-actions"><button className="button" onClick={onBack}>Volver al constructor</button>{confirmReset?<><button className="button primary" onClick={reset}>Confirmar reinicio</button><button className="button" onClick={()=>setConfirmReset(false)}>Cancelar</button></>:<button className="button" onClick={()=>setConfirmReset(true)}>Reiniciar</button>}</div></div>
+  <div className="combat-layout"><aside className="panel"><h2>La party</h2><p className="subtle">{party?.name??'Sin party'}</p><div className="ornament"/>{cards('ally')}<div className="ornament"/>
+  <h2>Control del combate</h2>
+  {game.phase==='setup'?<><p>Prepara las posiciones, luego lanza la iniciativa de los enemigos.</p><button className="button primary wide" onClick={start}><Icon name="sword"/> Iniciar combate</button></>:<><p className="eyebrow">RONDA {game.round}</p><h3 className="active-name">{game.phase==='finished'?resultText[game.winner]:active?.name}</h3><p>{game.phase==='combat'?'Movimiento: '+game.movement+' pies · '+(game.acted?'Acción gastada':'Acción disponible'):''}</p></>}
+  <label>Control automático<select value={mode} onChange={e=>{setMode(e.target.value);setPlaying(false)}}><option value="manual">Manual</option><option value="enemies">Solo enemigos</option><option value="all">Ambos bandos</option></select></label>
+  {game.phase==='combat'&&<div className="combat-controls"><button className="button primary wide" disabled={mode==='manual'} onClick={()=>setPlaying(s=>!s)}>{playing?'Pausar IA':'Activar IA'}</button><button className="button wide" disabled={automatic} onClick={()=>{setGame(s=>autoTurn(s));setFeedback('')}}>Resolver turno IA</button><button className="button wide" disabled={automatic} onClick={()=>{setGame(s=>nextTurn(s));setFeedback('')}}>Finalizar turno</button></div>}
+  {playing&&mode==='enemies'&&active?.side==='ally'&&game.phase==='combat'&&<p className="small">IA esperando el turno de la party.</p>}
+  </aside><div className="map-column">
+   <section className="panel map-panel"><div className="section-head"><div><p className="eyebrow">MAPA TÁCTICO</p><h2>Ruinas del templo</h2></div><span className="badge">1 casilla · 5 pies</span></div>
+   <TacticalMap tokens={game.tokens} selected={game.phase==='combat'?active?.id:focus?.id} activeId={game.phase==='combat'?active?.id:null} targetId={game.phase==='combat'?target?.id:null} onSelect={pick} onMove={move} canDrag={canDrag} reachable={reachable} tokenImages={tokenImages}/>
+   <p className="subtle map-help">{game.phase==='setup'?'Arrastra cualquier ficha a una casilla libre.':'Arrastra la ficha del turno activo o pulsa una casilla iluminada. Haz clic en otra criatura para seleccionarla como objetivo.'}</p>
+   {feedback&&<p role="status" className="error">{feedback}</p>}</section>
+   <section className="panel"><div className="section-head"><div><p className="eyebrow">ACCIONES DEL TURNO</p><h2><Icon name="sword"/> {game.phase==='combat'?active?.name:'Preparación'}</h2></div>{game.phase==='combat'&&<span className={'badge '+(game.acted?'':'ok')}>{game.acted?'Acción utilizada':'1 acción'}</span>}</div>
+   {game.phase==='combat'?<><div className="combat-actions-list">{active?.combatActions.map(a=><button key={a.id} className={'combat-action '+(a.id===action?.id?'selected':'')} onClick={()=>{setActionId(a.id);setFeedback('')}} aria-pressed={a.id===action?.id}><ActionLabel action={a}/></button>)}</div>
+   {!active?.combatActions.length&&<p>Esta ficha no tiene habilidades compatibles con el motor. Consulta la ficha y resuelve manualmente.</p>}
+   {action&&<><label>Objetivo<select value={target?.id??''} onChange={e=>setTargetId(e.target.value)} disabled={automatic||!options.length}>{!options.length&&<option value="">Sin objetivo</option>}{options.map(t=><option key={t.id} value={t.id}>{t.name} · {t.currentHP}/{t.maxHP} PV · {distanceFeet(active,t)} pies</option>)}</select></label><button className="button primary wide" disabled={Boolean(invalid)||automatic} onClick={attack}>Resolver {kinds[action.kind].toLowerCase()}</button>{invalid&&<p className="small">{invalid}</p>}</>}
+   </>:<p>{game.phase==='finished'?resultText[game.winner]:'Inicia el combate para usar las habilidades.'}</p>}
+   <p className="small">Las habilidades complejas, concentración, áreas, invocaciones y reacciones todavía requieren al DM. Configura ataques, conjuros simples y curación de la party en Mis parties.</p></section>
+  </div><aside className="panel"><h2>Enemigos</h2><div className="ornament"/>{cards('enemy')}<div className="ornament"/><h2>{focus?.name??'Selecciona una criatura'}</h2>
+  {focus&&<><p>PV: {focus.currentHP} / {focus.maxHP}</p><label>Ajuste de PV<input type="number" min="1" max="999" value={delta} onChange={e=>setDelta(Math.max(1,Math.min(999,Number(e.target.value)||1)))}/></label><div className="flex-actions"><button className="button" disabled={automatic} onClick={()=>setGame(s=>adjustHP(s,focus.id,-delta))}>− PV</button><button className="button" disabled={automatic} onClick={()=>setGame(s=>adjustHP(s,focus.id,delta))}>+ PV</button>{focus.side==='enemy'&&focus.nombre&&<button className="button" onClick={()=>onModal(focus)}><Icon name="book"/> Ficha</button>}</div></>}
+  <h3>Registro de combate</h3><ul className="combat-log live-log" aria-live="polite">{game.log.map((l,i)=><li key={i}>{l}</li>)}</ul></aside></div></>
 }

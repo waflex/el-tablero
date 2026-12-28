@@ -19,3 +19,40 @@ export function placeCombatants(allies,enemies){
  return [...place(allies,'ally'),...place(enemies,'enemy')]
 }
 export function canPlace(tokens,id,x,y){return isFloor(x,y)&&!tokens.some(t=>t.id!==id&&t.x===x&&t.y===y)}
+
+// Optional diagonal grid rule: every adjacent square costs 5 ft. No clipping
+// through corners or occupied tiles. Defeated tokens don't block pathing.
+export const distanceFeet=(a,b)=>5*Math.max(Math.abs(a.x-b.x),Math.abs(a.y-b.y))
+const directions=[[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[-1,1],[1,-1],[1,1]]
+const cellKey=(x,y)=>x+','+y
+export function reachableCells(tokens,id,maxFeet){
+ const start=tokens.find(t=>t.id===id);if(!start)return new Map()
+ const blocked=new Set(tokens.filter(t=>t.id!==id&&t.currentHP!==0).map(t=>cellKey(t.x,t.y)))
+ const walkable=(x,y)=>isFloor(x,y)&&!blocked.has(cellKey(x,y))
+ const reached=new Map([[cellKey(start.x,start.y),{x:start.x,y:start.y,cost:0}]])
+ const queue=[reached.values().next().value]
+ for(let i=0;i<queue.length;i++){
+  const p=queue[i];if(p.cost+5>maxFeet)continue
+  for(const [dx,dy] of directions){
+   const x=p.x+dx,y=p.y+dy,k=cellKey(x,y)
+   if(reached.has(k)||!walkable(x,y))continue
+   if(dx&&dy&&(!walkable(p.x+dx,p.y)||!walkable(p.x,p.y+dy)))continue
+   // A fallen token can be crossed, but never end movement on its square.
+   const cell={x,y,cost:p.cost+5};reached.set(k,cell);queue.push(cell)
+  }
+ }
+ for(const t of tokens)if(t.id!==id&&t.currentHP===0)reached.delete(cellKey(t.x,t.y))
+ return reached
+}
+export function hasLineOfSight(a,b){
+ // Trace cell centres; check diagonal corner walls as well as intermediate tiles.
+ let x=a.x,y=a.y;const dx=Math.abs(b.x-x),dy=Math.abs(b.y-y),sx=x<b.x?1:-1,sy=y<b.y?1:-1;let err=dx-dy
+ while(x!==b.x||y!==b.y){
+  const e=2*err,oldX=x,oldY=y
+  if(e>-dy){err-=dy;x+=sx}
+  if(e<dx){err+=dx;y+=sy}
+  if(x!==oldX&&y!==oldY&&(!isFloor(x,oldY)&&!isFloor(oldX,y)))return false
+  if(!isFloor(x,y))return false
+ }
+ return true
+}

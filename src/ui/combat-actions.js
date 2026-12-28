@@ -1,0 +1,80 @@
+export const DAMAGE_TYPES=['bludgeoning','piercing','slashing','acid','cold','fire','force','lightning','necrotic','poison','psychic','radiant','thunder']
+export const ABILITIES=['str','dex','con','int','wis','cha']
+const abilityKey={FUE:'str',DES:'dex',CON:'con',INT:'int',SAB:'wis',CAR:'cha'}
+export const DICE_PATTERN=/^(?:(\d{1,2})d(\d{1,3})(?:\s*([+-])\s*(\d{1,3}))?|\d{1,3})$/i
+export function parseDice(value){
+ const s=String(value??'').trim(),m=s.match(DICE_PATTERN)
+ if(!m)return null
+ if(!m[1])return {count:0,sides:0,bonus:Number(s)}
+ const count=Number(m[1]),sides=Number(m[2]),bonus=Number(m[4]??0)*(m[3]==='-'?-1:1)
+ return count>=1&&count<=30&&sides>=2&&sides<=100?{count,sides,bonus}:null
+}
+const typeName=value=>String(value?.key??value?.name??value??'').toLowerCase()
+const numberOr=(value,fallback)=>value!=null&&value!==''&&Number.isFinite(Number(value))?Number(value):fallback
+const dieFormula=(n,s,b)=>{const sides=Number(String(s??'').replace(/^D/i,''));return Number(n)>0&&sides>1?Number(n)+'d'+sides+(Number(b)>0?'+'+Number(b):Number(b)<0?String(b):''):Number.isFinite(Number(b))&&b!=null?String(b):null}
+export function normalizeDamage(parts){return (Array.isArray(parts)?parts:[]).filter(p=>parseDice(p.dice)).map(p=>({dice:String(p.dice),type:DAMAGE_TYPES.includes(typeName(p.type))?typeName(p.type):'untyped'}))}
+function actionFromOpen5e(a,id){
+ if(a.action_type&&a.action_type!=='ACTION')return null
+ if(!Array.isArray(a.attacks)||a.attacks.length!==1){
+  const desc=String(a.desc??'')
+  const save=desc.match(/(Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) Saving Throw:\s*DC\s*(\d+)/i)
+  const range=desc.match(/(?:within|range)\s+(\d+)\s*(?:ft\.|feet)/i)
+  const matches=[...desc.matchAll(/\(([0-9]+d[0-9]+(?:\s*[+-]\s*\d+)?)\)\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi)]
+  if(save&&range&&/\b(?:one|a) (?:target|creature)\b/i.test(desc)&&!/(?:cone|sphere|radius|cube|each creature|every creature|any number)/i.test(desc)&&matches.length){
+   return {id,name:a.name,kind:'save',dc:Number(save[2]),save:save[1].slice(0,3).toLowerCase(),half:/half (?:as much )?damage/i.test(desc),range:Number(range[1]),longRange:Number(range[1]),damage:normalizeDamage(matches.map(m=>({dice:m[1],type:m[2]}))),limited:Boolean(a.usage_limits),manualEffect:/condition|grapple|curse/i.test(desc)}
+  }
+  return null
+ }
+ const raw=a.attacks[0],bonus=numberOr(raw.to_hit_mod,null),primary=dieFormula(raw.damage_die_count,raw.damage_die_type,raw.damage_bonus)
+ if(bonus===null||!parseDice(primary))return null
+ const extra=dieFormula(raw.extra_damage_die_count,raw.extra_damage_die_type,raw.extra_damage_bonus)
+ let damage=normalizeDamage([{dice:primary,type:raw.damage_type},...(extra?[{dice:extra,type:raw.extra_damage_type}]:[])])
+ // Open5e sometimes omits extra dice in the structured attack, but its SRD
+ // text contains typed parenthesized rolls. Prefer those only if unambiguous.
+ const matches=[...String(a.desc??'').matchAll(/\(([0-9]+d[0-9]+(?:\s*[+-]\s*\d+)?)\)\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi)]
+ if(matches.length>damage.length&&matches.every(m=>parseDice(m[1])))damage=normalizeDamage(matches.map(m=>({dice:m[1],type:m[2]})))
+ const range=numberOr(raw.range,numberOr(raw.reach,5)),longRange=numberOr(raw.long_range,range)
+ return {id,name:a.name,kind:'attack',bonus,range,longRange,ranged:raw.range!=null,damage,manualEffect:/condition|saving throw|grapple|curse|target.*must/i.test(String(a.desc??''))||Boolean(a.usage_limits),limited:Boolean(a.usage_limits)}
+}
+function actionFrom5e(a,id){
+ const m=a.mechanics
+ if(!m||!m.damage?.length)return null
+ const damage=normalizeDamage(m.damage.map((dice,i)=>({dice,type:m.damageTypes?.length===1?m.damageTypes[0]:m.damageTypes?.length===m.damage.length?m.damageTypes[i]:'untyped'})))
+ if(!damage.length||damage.length!==m.damage.length)return null
+ if(!m.hit?.length&&m.singleTarget&&m.dc?.length===1&&m.savingThrows?.length===1&&m.targetRange&&Number.isFinite(Number(m.targetRange))){
+  return {id,name:a.name,kind:'save',dc:Number(m.dc[0]),save:abilityKey[m.savingThrows[0]],half:m.explicitHalf,range:Number(m.targetRange),longRange:Number(m.targetRange),damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.conditions?.length||m.spells?.length)}
+ }
+ if(m.hit?.length!==1)return null
+ const rangeValues=String(m.ranges?.[0]??'').split('/').map(Number)
+ const ranged=Number.isFinite(rangeValues[0])&&rangeValues[0]>0
+ const range=ranged?rangeValues[0]:numberOr(m.reaches?.[0],5)
+ return {id,name:a.name,kind:'attack',bonus:Number(m.hit[0]),range,longRange:ranged?(rangeValues[1]||range):range,ranged,damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.dc?.length||m.conditions?.length||m.spells?.length||m.damageTypes?.length>1||m.modes?.length>1)}
+}
+export const DEFAULT_PROFILE={speed:30,actions:[{name:'Ataque básico (ejemplo)',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,uses:0}]}
+const types=['attack','save','heal','control']
+export function customActions(profile){
+ return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,8).map((a,i)=>{
+  const kind=types.includes(a.kind)?a.kind:'attack',dice=String(a.dice??'')
+  if(!a.name?.trim()||(kind!=='control'&&!parseDice(dice)))return null
+  const save=ABILITIES.includes(a.save)?a.save:'dex',effect=['restrained','stunned','slowed'].includes(a.effect)?a.effect:'slowed'
+  const range=Math.max(5,Math.min(600,numberOr(a.range,5))),uses=Math.max(0,Math.min(20,Math.floor(numberOr(a.uses,0))))
+  return {id:'custom-'+i,name:a.name.slice(0,80),kind,range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:kind==='control'?[]:normalizeDamage([{dice,type:a.damageType}]),uses,example:!profile?.actions}
+ }).filter(Boolean)
+}
+export function buildCombatActions(m,side){
+ if(side==='ally')return customActions(m.combatProfile)
+ return (m.acciones??[]).flatMap((a,i)=>{
+  const id='action-'+i
+  const normalized=a.mechanics?actionFrom5e(a,id):actionFromOpen5e(a,id)
+  // Limited abilities without a clear recharge/uses must be resolved by DM.
+  return normalized&&(!normalized.limited||normalized.recharge)?[normalized]:[]
+ })
+}
+export function movementSpeed(m,side){
+ if(side==='ally')return Math.min(120,Math.max(0,numberOr(m.combatProfile?.speed,30)))
+ const walk=String(m.velocidad??'').match(/^(\d+)\s*ft\.?/i)
+ if(walk)return Math.min(120,Number(walk[1]))
+ // Flight-only creatures can move in this abstract 2D map; no vertical rules.
+ const alt=String(m.velocidad??'').match(/(?:fly|swim|climb|burrow)\s+(\d+)/i)
+ return alt?Math.min(120,Number(alt[1])):0
+}

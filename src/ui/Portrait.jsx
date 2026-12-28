@@ -7,7 +7,7 @@ export default function Portrait({creature,variant='creature',className='',token
 function PortraitImage({urls,creature,variant}) {
  const [index,setIndex]=useState(0)
  const url=urls[index]
- if(url)return <img key={url} src={url} alt={creature?.nombre??creature?.name??'Retrato'} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setIndex(i=>i+1)}/>
+ if(url)return <img key={url} src={url} alt={creature?.nombre??creature?.name??'Retrato'} draggable={false} loading="lazy" decoding="async" referrerPolicy="no-referrer" onError={()=>setIndex(i=>i+1)}/>
  return <GeneratedToken creature={creature} variant={variant}/>
 }
 // Original vector art, with different silhouettes per family and stable

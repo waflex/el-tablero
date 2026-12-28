@@ -54,7 +54,11 @@ export function summarizeTaggedAction(action){
  const ranges=unique(strings.flatMap(t=>[...t.matchAll(/\brange\s+(\d+(?:\/\d+)?)\s*(?:ft\.|feet)/gi)].map(m=>m[1])))
  const damageTypes=unique(strings.flatMap(t=>[...t.matchAll(/\b(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi)].map(m=>m[1].toLowerCase())))
  const recharge=tags.some(t=>t[0]==='recharge')?(tagNumbers(tags,'recharge')[0]??'6'):null
- const mechanics={modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge}
+ const joined=strings.join(' ')
+ const singleTarget=/\b(?:one|a) (?:target|creature)\b/i.test(joined)&&!/(?:cone|sphere|radius|cube|each creature|every creature|any number)/i.test(joined)
+ const explicitHalf=/half (?:as much )?damage/i.test(joined)
+ const targetRange=joined.match(/(?:within|range)\s+(\d+)\s*(?:ft\.|feet)/i)?.[1]??null
+ const mechanics={modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge,singleTarget,explicitHalf,targetRange}
  const desc=[modes.length?modes.join(' · '):'',hit.length?'Ataque '+hit.map(n=>Number(n)>=0?'+'+Number(n):n).join('/'):'',dc.length?'CD '+dc.join('/')+(savingThrows.length?' ('+savingThrows.join('/')+')':''):'',reaches.length?'Alcance '+reaches.join('/')+' pies':'',ranges.length?'Rango '+ranges.join('/')+' pies':'',damage.length?'Daño '+damage.join(' / '):'',damageTypes.length?'Tipos: '+damageTypes.join(', '):'',dice.length?'Dados '+dice.join(' / '):'',conditions.length?'Condiciones: '+conditions.join(', '):'',spells.length?'Hechizos: '+spells.join(', '):'',recharge?'Recarga '+(recharge==='6'?'6':recharge+'–6'):''].filter(Boolean).join(' · ')
  return {name:clean(action.name),desc:desc||'Consulta el efecto y condiciones exactas en la fuente original.',mechanics}
 }
