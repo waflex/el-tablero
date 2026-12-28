@@ -41,6 +41,16 @@ function attackMode(code){
  const m={mw:'Arma cuerpo a cuerpo',rw:'Arma a distancia',ms:'Hechizo cuerpo a cuerpo',rs:'Hechizo a distancia',m:'Cuerpo a cuerpo',r:'A distancia'}
  return code.split(',').map(v=>m[v.trim()]).filter(Boolean).join(' / ')
 }
+// Extract only unambiguous "makes two [name] attacks"; mixed, optional
+// and conditional routines remain manual. No prose is copied.
+export function extractRepeatedAttack(name,description){
+ if(!/^multiattack$/i.test(String(name).trim()))return null
+ const cleanText=String(description).replace(/\{@(?:act|action|atk|atkr) ([^}]+)\}/gi,(_,v)=>v.split('|')[0]).trim()
+ const m=cleanText.match(/^(?:The [^.]{1,80}?) makes (two|three|four|2|3|4) ([A-Za-z -]{1,40}) attacks?\.?$/i)
+ if(!m)return null
+ const count=({two:2,three:3,four:4})[m[1].toLowerCase()]??Number(m[1])
+ return {count,attack:m[2].trim()}
+}
 export function summarizeTaggedAction(action){
  if(typeof action?.name!=='string')return null
  const tags=getTags([action.name,action.entries])
@@ -58,7 +68,8 @@ export function summarizeTaggedAction(action){
  const singleTarget=/\b(?:one|a) (?:target|creature)\b/i.test(joined)&&!/(?:cone|sphere|radius|cube|each creature|every creature|any number)/i.test(joined)
  const explicitHalf=/half (?:as much )?damage/i.test(joined)
  const targetRange=joined.match(/(?:within|range)\s+(\d+)\s*(?:ft\.|feet)/i)?.[1]??null
- const mechanics={modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge,singleTarget,explicitHalf,targetRange}
+ const repeat=extractRepeatedAttack(action.name,joined)
+ const mechanics={...(repeat?{repeat}:{}),modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge,singleTarget,explicitHalf,targetRange}
  const desc=[modes.length?modes.join(' · '):'',hit.length?'Ataque '+hit.map(n=>Number(n)>=0?'+'+Number(n):n).join('/'):'',dc.length?'CD '+dc.join('/')+(savingThrows.length?' ('+savingThrows.join('/')+')':''):'',reaches.length?'Alcance '+reaches.join('/')+' pies':'',ranges.length?'Rango '+ranges.join('/')+' pies':'',damage.length?'Daño '+damage.join(' / '):'',damageTypes.length?'Tipos: '+damageTypes.join(', '):'',dice.length?'Dados '+dice.join(' / '):'',conditions.length?'Condiciones: '+conditions.join(', '):'',spells.length?'Hechizos: '+spells.join(', '):'',recharge?'Recarga '+(recharge==='6'?'6':recharge+'–6'):''].filter(Boolean).join(' · ')
  return {name:clean(action.name),desc:desc||'Consulta el efecto y condiciones exactas en la fuente original.',mechanics}
 }

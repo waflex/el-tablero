@@ -1,3 +1,4 @@
+import {extractRepeatedAttack} from '../services/fivetools-statblock.js'
 export const DAMAGE_TYPES=['bludgeoning','piercing','slashing','acid','cold','fire','force','lightning','necrotic','poison','psychic','radiant','thunder']
 export const ABILITIES=['str','dex','con','int','wis','cha']
 const abilityKey={FUE:'str',DES:'dex',CON:'con',INT:'int',SAB:'wis',CAR:'cha'}
@@ -53,7 +54,7 @@ function actionFrom5e(a,id){
 export const DEFAULT_PROFILE={speed:30,actions:[{name:'Ataque básico (ejemplo)',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,uses:0},{templateId:'dodge',name:'Esquivar',kind:'guard',selfOnly:true,range:0,uses:0}]}
 const types=['attack','save','heal','control','guard']
 export function customActions(profile){
- return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,16).map((a,i)=>{
+ return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,48).map((a,i)=>{
   const kind=types.includes(a.kind)?a.kind:'attack',dice=String(a.dice??'')
   if(!a.name?.trim()||(!['control','guard'].includes(kind)&&!parseDice(dice)))return null
   const save=ABILITIES.includes(a.save)?a.save:'dex',effect=['restrained','stunned','slowed'].includes(a.effect)?a.effect:'slowed'
@@ -62,17 +63,25 @@ export function customActions(profile){
   const resource=typeof a.resource==='string'&&Object.hasOwn(profile?.resources??{},a.resource)?a.resource:null
   const max=resource?Math.max(0,Math.min(200,Math.floor(numberOr(profile.resources[resource]?.max,0)))):null
   const cost=resource?Math.max(1,Math.min(200,Math.floor(numberOr(a.resourceCost,1)))):0
-  return {id:'custom-'+i,name:a.name.slice(0,80),kind,selfOnly,resource,resourceLabel:resource?profile.resources[resource]?.label??resource:null,resourceMax:max,resourceCost:cost,strikes:kind==='attack'?Math.max(1,Math.min(4,Math.floor(numberOr(a.strikes,1)))):1,critMin:Math.max(19,Math.min(20,numberOr(a.critMin,20))),maxHealFraction:a.maxHealFraction===.5?.5:1,description:typeof a.description==='string'?a.description:'',range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:['control','guard'].includes(kind)?[]:normalizeDamage([{dice,type:a.damageType}]),uses,example:!profile?.actions}
+  return {id:'custom-'+i,name:a.name.slice(0,80),kind,selfOnly,economy:a.economy==='bonus'?'bonus':'action',spell:a.spell===true||Boolean(resource&&(/^(slot\d+|pact|arcanum\d+)$/.test(resource))),areaRadius:kind==='save'?Math.max(0,Math.min(40,numberOr(a.areaRadius,0))):0,sneakDice:parseDice(a.sneakDice)?a.sneakDice:null,resource,resourceLabel:resource?profile.resources[resource]?.label??resource:null,resourceMax:max,resourceCost:cost,strikes:kind==='attack'?Math.max(1,Math.min(4,Math.floor(numberOr(a.strikes,1)))):1,critMin:Math.max(19,Math.min(20,numberOr(a.critMin,20))),maxHealFraction:a.maxHealFraction===.5?.5:1,description:typeof a.description==='string'?a.description:'',range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:['control','guard'].includes(kind)?[]:normalizeDamage([{dice,type:a.damageType},...(Array.isArray(a.extraDamage)?a.extraDamage:[])]),uses,example:!profile?.actions}
  }).filter(Boolean)
 }
 export function buildCombatActions(m,side){
  if(side==='ally')return customActions(m.combatProfile)
- return (m.acciones??[]).flatMap((a,i)=>{
+ const rows=m.acciones??[]
+ const actions=rows.flatMap((a,i)=>{
   const id='action-'+i
   const normalized=a.mechanics?actionFrom5e(a,id):actionFromOpen5e(a,id)
   // Limited abilities without a clear recharge/uses must be resolved by DM.
   return normalized&&(!normalized.limited||normalized.recharge)?[normalized]:[]
  })
+ for(const row of rows){
+  const repeat=row.mechanics?.repeat??extractRepeatedAttack(row.name,row.desc)
+  if(!repeat)continue
+  const a=actions.find(a=>a.kind==='attack'&&a.name.toLowerCase()===repeat.attack.toLowerCase()&&!a.recharge&&!a.limited)
+  if(a)actions.push({...a,id:a.id+'-multi',name:'Multiataque · '+a.name,strikes:repeat.count})
+ }
+ return actions
 }
 export function movementSpeed(m,side){
  if(side==='ally')return Math.min(120,Math.max(0,numberOr(m.combatProfile?.speed,30)))

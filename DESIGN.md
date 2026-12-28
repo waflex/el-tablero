@@ -17,4 +17,8 @@ La interfaz previa tenía una buena base funcional y arte de criaturas, pero dem
 ## Verificación
 Contrastes de texto principal, secundario, botón principal y enlaces calculados entre 5.64:1 y 12.82:1 para las combinaciones centrales; foco visible, texto en estados y reducción de movimiento. Breakpoints específicos de 1250, 820 y 500px. Se mantienen los datos, operaciones, motor de batalla, perfiles, fuentes y localStorage. Se validan compilación y pruebas existentes; la revisión visual e interacción de la preview se realiza aparte.
 
-Este experimento es una rama independiente de feat-UI. No modificar main ni cambiar los servicios externos.
+Impeccable se integra en feat-UI como rama de desarrollo. Main queda reservado a producción.
+
+## Flujo rápido de simulación
+El generador define el número y nivel objetivo. El simulador construye una copia de la party seleccionada: conserva fichas reales y completa plazas faltantes con perfiles estimados, sin cambiar ni truncar el cuaderno del usuario. Las estadísticas estimadas escalan por clase y nivel; una edición explícita de PV/CA desactiva la estimación. La selección activa y los perfiles se guardan en localStorage; exportación/importación JSON permite moverlos entre orígenes.
+El botón Simular combate inicia ambos bandos. Un diagnóstico de 20 ensayos independientes resume victorias, TPK (todos a 0 PV), desenlaces en dos rondas o menos, rondas y PV. Los resultados son estimaciones de este motor, no garantías del reglamento. Áreas radiales, daño, salvaciones, curación, espacios compartidos y una acción adicional se modelan; concentración, invocaciones, multiataques enemigos no reconocidos, salvaciones de muerte, ubicaciones exactas de conos/líneas y recursos complejos siguen siendo limitaciones importantes.

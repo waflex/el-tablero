@@ -273,3 +273,15 @@ footer{color:#c3b69d;border-top:1px solid #49483e;font-size:11px}
  .folio-index div{padding-right:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important}}
+
+/* Fast encounter setup and transparent simulation outcomes */
+.party-level-control{display:flex;align-items:end;gap:12px;margin:14px 0;flex-wrap:wrap}
+.party-level-control label{max-width:150px}
+.party-member-meta{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;border-top:1px solid #c5b48e;padding-top:9px}
+.party-member-meta .estimate-toggle{display:flex;align-items:center;gap:7px;margin:0}
+.estimate-toggle input{width:auto;min-height:0}
+.risk-results{margin-top:12px;border-top:1px solid #635a49;padding-top:12px}
+.risk-results dl{display:grid;grid-template-columns:1fr auto;gap:8px 12px;font-size:.82rem}
+.risk-results dd{margin:0;color:var(--paper);font-weight:700}
+.combat-resources{margin:12px 0;border-top:1px solid #635a49;padding-top:10px}
+.combat-resources div{display:flex;justify-content:space-between;gap:8px;font-size:.82rem;margin:7px 0}
