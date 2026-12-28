@@ -285,3 +285,26 @@ footer{color:#c3b69d;border-top:1px solid #49483e;font-size:11px}
 .risk-results dd{margin:0;color:var(--paper);font-weight:700}
 .combat-resources{margin:12px 0;border-top:1px solid #635a49;padding-top:10px}
 .combat-resources div{display:flex;justify-content:space-between;gap:8px;font-size:.82rem;margin:7px 0}
+
+/* Party notebook toolbar: grouped operations, distinct from the party list. */
+.party-page-heading{align-items:flex-end;gap:20px;padding-bottom:20px;margin-bottom:24px;border-bottom:1px solid #b8a681}
+.party-page-heading>div:first-child{flex:1 1 320px;min-width:0}
+.party-heading-tools{display:flex;flex-direction:column;align-items:flex-end;gap:7px;flex:0 1 auto;max-width:100%}
+.party-heading-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+.party-heading-tools input[hidden]{display:none}
+.party-heading-tools small{font-size:11px;line-height:1.4;text-align:right;color:#705c3d}
+.party-portable-status{padding:8px 12px;margin:0 0 16px;border-left:3px solid #176669;background:#d9e2d4;color:#255744}
+.party-level-control{align-items:flex-end}
+.party-level-control label{margin:0}
+.party-level-control input,.party-level-control .button{height:42px;min-height:42px;margin-bottom:0;box-sizing:border-box}
+@media(max-width:820px){
+ .party-page-heading{align-items:flex-start;padding-bottom:16px;margin-bottom:18px}
+ .party-heading-tools{align-items:flex-start;width:100%}
+ .party-heading-actions{justify-content:flex-start}
+ .party-heading-tools small{text-align:left}
+}
+@media(max-width:500px){
+ .party-heading-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%}
+ .party-heading-actions .primary{grid-column:1/-1}
+ .party-heading-actions .button{padding:8px}
+}
