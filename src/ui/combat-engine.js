@@ -34,7 +34,7 @@ function beginTurn(s,rng){
  let next={...s,acted:false,movement:speedFor(actor)}
  const used={...actor.used}
  for(const a of actor.combatActions)if(a.recharge&&used[a.id]&&rollDie(6,rng)>=a.recharge){delete used[a.id];next=log(next,clockName(actor)+' recupera '+a.name+'.')}
- next={...next,tokens:next.tokens.map(t=>t.id===actor.id?{...t,used}:t)}
+ next={...next,tokens:next.tokens.map(t=>t.id===actor.id?{...t,used,conditions:t.conditions.filter(c=>c.type!=='guarded')}:t)}
  return log(next,'Ronda '+next.round+' · Turno de '+clockName(actor)+' ('+next.movement+' pies).')
 }
 function finishIfNeeded(s){
@@ -48,7 +48,7 @@ export function nextTurn(s,rng=Math.random){
  if(s.phase!=='combat')return s
  const actor=activeToken(s)
  // Custom control effects last until the end of the affected creature's turn.
- let tokens=s.tokens.map(t=>t.id===actor.id?{...t,conditions:t.conditions.filter(c=>c.turns>1).map(c=>({...c,turns:c.turns-1}))}:t)
+ let tokens=s.tokens.map(t=>t.id===actor.id?{...t,conditions:t.conditions.filter(c=>c.type==='guarded'||c.turns>1).map(c=>c.type==='guarded'?c:({...c,turns:c.turns-1}))}:t)
  let next=finishIfNeeded({...s,tokens});if(next.phase==='finished')return next
  let turn=s.turn,round=s.round
  for(let i=0;i<tokens.length;i++){turn=(turn+1)%tokens.length;if(turn===0)round++;if(alive(tokens[turn]))break}
@@ -65,13 +65,20 @@ export function moveToken(s,id,x,y){
  if(!dest)return {state:s,error:'Fuera del movimiento restante o sin ruta libre.'}
  return {state:log({...s,movement:s.movement-dest.cost,tokens:s.tokens.map(v=>v.id===id?{...v,x,y}:v)},clockName(t)+' se mueve '+dest.cost+' pies.' )}
 }
-function available(actor,a){const n=actor.used[a.id]??0;return !(a.recharge&&n>0)&&!(a.uses>0&&n>=a.uses)}
+export function resourceRemaining(actor,a){return a.resource?Math.max(0,a.resourceMax-(actor.used['resource:'+a.resource]??0)):null}
+function available(actor,a){const n=actor.used[a.id]??0;return !(a.recharge&&n>0)&&!(a.uses>0&&n>=a.uses)&&(!a.resource||resourceRemaining(actor,a)>=a.resourceCost)}
+export function actionTargets(actor,a,t){
+ if(!actor||!a||!t||!alive(t))return false
+ if(a.selfOnly||a.kind==='guard')return actor.id===t.id
+ return a.kind==='heal'?actor.side===t.side:actor.side!==t.side
+}
 export function canUseAction(s,a,target){
  const actor=activeToken(s)
  if(s.phase!=='combat'||!actor||!alive(actor)||s.acted||actor.conditions.some(c=>c.type==='stunned'))return 'No hay acción disponible.'
  if(!a||!actor.combatActions.some(v=>v.id===a.id)||!available(actor,a))return 'Habilidad agotada o pendiente de recarga.'
  if(!target||!alive(target))return 'Selecciona una criatura activa.'
- if(a.kind==='heal'?target.side!==actor.side:target.side===actor.side)return 'Objetivo inválido para esta habilidad.'
+ if(!actionTargets(actor,a,target))return 'Objetivo inválido para esta habilidad.'
+ if(a.kind==='heal'&&target.currentHP>=Math.floor(target.maxHP*(a.maxHealFraction??1)))return 'El objetivo no necesita esta curación.'
  if(distanceFeet(actor,target)>(a.longRange??a.range))return 'Objetivo fuera de alcance.'
  if(!hasLineOfSight(actor,target))return 'Hay un muro o columna entre ambos.'
  return null
@@ -98,19 +105,26 @@ export function resolveAction(s,actionId,targetId,rng=Math.random){
  const actor=activeToken(s),a=actor?.combatActions.find(v=>v.id===actionId),target=s.tokens.find(v=>v.id===targetId)
  const invalid=canUseAction(s,a,target);if(invalid)return {state:s,error:invalid}
  let hp=target.currentHP,conditions=target.conditions,msg=clockName(actor)+' · '+actionLabel(a)+' → '+clockName(target)+': '
- if(a.kind==='heal'){
+ if(a.kind==='guard'){
+  conditions=[...conditions.filter(c=>c.type!=='guarded'),{type:'guarded',turns:1}];msg+='Esquiva hasta su próximo turno.'
+ }else if(a.kind==='heal'){
   const rolled=damageRoll(a,{mechanics:null},rng)
-  const healed=Math.min(target.maxHP-hp,rolled.total);hp+=healed;msg+='cura '+healed+' PV ('+rolled.detail+').'
+  const healed=Math.max(0,Math.min(Math.floor(target.maxHP*(a.maxHealFraction??1))-hp,rolled.total));hp+=healed;msg+='cura '+healed+' PV ('+rolled.detail+').'
  }else if(a.kind==='attack'){
-  const disadvantage=a.ranged&&(distanceFeet(actor,target)>a.range||s.tokens.some(t=>t.side!==actor.side&&alive(t)&&distanceFeet(actor,t)<=5))||actor.conditions.some(c=>c.type==='restrained')
+  const disadvantage=a.ranged&&(distanceFeet(actor,target)>a.range||s.tokens.some(t=>t.side!==actor.side&&alive(t)&&distanceFeet(actor,t)<=5))||actor.conditions.some(c=>c.type==='restrained')||target.conditions.some(c=>c.type==='guarded')
   const advantage=target.conditions.some(c=>c.type==='restrained'||c.type==='stunned')
-  const rolls=disadvantage!==advantage?[rollDie(20,rng),rollDie(20,rng)]:[rollDie(20,rng)]
-  const die=rolls.length===1?rolls[0]:disadvantage?Math.min(...rolls):Math.max(...rolls)
-  const total=die+a.bonus,hit=die===20||(die!==1&&total>=target.ac)
-  msg+='d20 '+rolls.join('/')+' '+(a.bonus>=0?'+':'')+a.bonus+' = '+total+' vs CA '+target.ac+'; '
-  if(hit){const d=damageRoll(a,target,rng,die===20);hp=Math.max(0,hp-d.total);msg+=(die===20?'crítico, ':'impacta, ')+d.total+' daño ('+d.detail+').'}else msg+='falla.'
+  const messages=[]
+  for(let strike=0;strike<(a.strikes??1)&&hp>0;strike++){
+   const rolls=disadvantage!==advantage?[rollDie(20,rng),rollDie(20,rng)]:[rollDie(20,rng)]
+   const die=rolls.length===1?rolls[0]:disadvantage?Math.min(...rolls):Math.max(...rolls)
+   const total=die+a.bonus,critical=die>=(a.critMin??20),hit=critical||(die!==1&&total>=target.ac)
+   let detail='d20 '+rolls.join('/')+' '+(a.bonus>=0?'+':'')+a.bonus+' = '+total+' vs CA '+target.ac+'; '
+   if(hit){const d=damageRoll(a,target,rng,critical);hp=Math.max(0,hp-d.total);detail+=(critical?'crítico, ':'impacta, ')+d.total+' daño ('+d.detail+').'}else detail+='falla.'
+   messages.push(detail)
+  }
+  msg+=messages.join(' | ')
  }else{
-  const b=saveBonus(target,a.save),die=rollDie(20,rng),success=!target.conditions.some(c=>c.type==='stunned'&&['str','dex'].includes(a.save))&&die+b>=a.dc
+  const b=saveBonus(target,a.save),die=target.conditions.some(c=>c.type==='guarded')&&a.save==='dex'?Math.max(rollDie(20,rng),rollDie(20,rng)):rollDie(20,rng),success=!target.conditions.some(c=>c.type==='stunned'&&['str','dex'].includes(a.save))&&die+b>=a.dc
   msg+='TS '+(saveLabels[a.save]??a.save)+' '+die+' '+(b>=0?'+':'')+b+' vs CD '+a.dc+': '+(success?'éxito':'fallo')+'. '
   if(a.kind==='control'){
    if(!success&&!damageGroups(target,'conditionImmunities').includes(a.effect)){conditions=[...conditions.filter(c=>c.type!==a.effect),{type:a.effect,turns:1}];msg+='Aplica '+a.effect+' durante 1 turno.'}
@@ -120,7 +134,10 @@ export function resolveAction(s,actionId,targetId,rng=Math.random){
  if(hp===0&&target.currentHP>0)msg+=' Fuera de combate.'
  const tokens=s.tokens.map(t=>{
   const change=t.id===target.id?{...t,currentHP:hp,conditions}:t
-  return t.id===actor.id?{...change,used:{...change.used,[a.id]:(change.used[a.id]??0)+1}}:change
+  if(t.id!==actor.id)return change
+  const used={...change.used,[a.id]:(change.used[a.id]??0)+1}
+  if(a.resource)used['resource:'+a.resource]=(used['resource:'+a.resource]??0)+a.resourceCost
+  return {...change,used}
  })
  return {state:finishIfNeeded(log({...s,tokens,acted:true},msg))}
 }
@@ -129,17 +146,17 @@ export function adjustHP(s,id,delta){
  const target=s.tokens.find(t=>t.id===id);if(!target)return s
  return finishIfNeeded(log({...s,tokens:s.tokens.map(t=>t.id===id?{...t,currentHP:bounded(t.currentHP+delta,0,t.maxHP)}:t)},'Ajuste manual de PV de '+clockName(target)+'.'))
 }
-function average(a){return a.damage.reduce((n,p)=>{const d=parseDice(p.dice);return n+(d?d.count*(d.sides+1)/2+d.bonus:0)},0)}
+function average(a){return (a.strikes??1)*a.damage.reduce((n,p)=>{const d=parseDice(p.dice);return n+(d?d.count*(d.sides+1)/2+d.bonus:0)},0)}
 function planActions(s,actor){
  const opponents=s.tokens.filter(t=>alive(t)&&t.side!==actor.side)
  const moves=reachableCells(s.tokens,actor.id,s.movement)
  let best=null
- for(const a of actor.combatActions.filter(v=>available(actor,v))){
-  const targets=a.kind==='heal'?s.tokens.filter(t=>alive(t)&&t.side===actor.side&&t.currentHP/t.maxHP<.5):opponents
+ for(const a of actor.combatActions.filter(v=>available(actor,v)&&v.kind!=='guard')){
+  const targets=a.kind==='heal'?s.tokens.filter(t=>actionTargets(actor,a,t)&&t.currentHP/t.maxHP<.65&&(a.maxHealFraction??1)*t.maxHP>t.currentHP):opponents
   for(const t of targets)for(const p of moves.values()){
    const dist=distanceFeet(p,t)
    if(dist>(a.longRange??a.range)||!hasLineOfSight(p,t))continue
-   const base=a.kind==='heal'?Math.min(average(a),t.maxHP-t.currentHP)*1.5:a.kind==='control'?5:average(a)
+   const base=a.kind==='heal'?Math.min(average(a),Math.floor(t.maxHP*(a.maxHealFraction??1))-t.currentHP)*1.7:a.kind==='control'?5:average(a)
    const score=base+(a.kind==='attack'?a.bonus*.12:0)+(1-t.currentHP/t.maxHP)*2-p.cost*.03-(a.ranged&&dist>a.range?3:0)
    if(!best||score>best.score)best={a,target:t,p,score}
   }
@@ -160,7 +177,9 @@ export function autoTurn(s,rng=Math.random){
   const nearest=opponents.sort((a,b)=>distanceFeet(actor,a)-distanceFeet(actor,b))[0]
   const p=[...moves.values()].sort((a,b)=>distanceFeet(a,nearest)-distanceFeet(b,nearest)||a.cost-b.cost)[0]
   if(p?.cost&&distanceFeet(p,nearest)<distanceFeet(actor,nearest))next=moveToken(next,actor.id,p.x,p.y).state
-  next=log(next,clockName(actor)+(actor.combatActions.length?' no alcanza a usar una habilidad.':' no tiene una habilidad automatizable; requiere DM.'))
+  const guard=actor.combatActions.find(a=>a.kind==='guard'&&available(actor,a))
+  if(guard)next=resolveAction(next,guard.id,actor.id,rng).state
+  else next=log(next,clockName(actor)+(actor.combatActions.length?' no alcanza a usar una habilidad.':' no tiene una habilidad automatizable; requiere DM.'))
  }
  return next.phase==='combat'?nextTurn(next,rng):next
 }

@@ -50,15 +50,19 @@ function actionFrom5e(a,id){
  const range=ranged?rangeValues[0]:numberOr(m.reaches?.[0],5)
  return {id,name:a.name,kind:'attack',bonus:Number(m.hit[0]),range,longRange:ranged?(rangeValues[1]||range):range,ranged,damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.dc?.length||m.conditions?.length||m.spells?.length||m.damageTypes?.length>1||m.modes?.length>1)}
 }
-export const DEFAULT_PROFILE={speed:30,actions:[{name:'Ataque básico (ejemplo)',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,uses:0}]}
-const types=['attack','save','heal','control']
+export const DEFAULT_PROFILE={speed:30,actions:[{name:'Ataque básico (ejemplo)',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,uses:0},{templateId:'dodge',name:'Esquivar',kind:'guard',selfOnly:true,range:0,uses:0}]}
+const types=['attack','save','heal','control','guard']
 export function customActions(profile){
- return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,8).map((a,i)=>{
+ return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,16).map((a,i)=>{
   const kind=types.includes(a.kind)?a.kind:'attack',dice=String(a.dice??'')
-  if(!a.name?.trim()||(kind!=='control'&&!parseDice(dice)))return null
+  if(!a.name?.trim()||(!['control','guard'].includes(kind)&&!parseDice(dice)))return null
   const save=ABILITIES.includes(a.save)?a.save:'dex',effect=['restrained','stunned','slowed'].includes(a.effect)?a.effect:'slowed'
-  const range=Math.max(5,Math.min(600,numberOr(a.range,5))),uses=Math.max(0,Math.min(20,Math.floor(numberOr(a.uses,0))))
-  return {id:'custom-'+i,name:a.name.slice(0,80),kind,range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:kind==='control'?[]:normalizeDamage([{dice,type:a.damageType}]),uses,example:!profile?.actions}
+  const selfOnly=a.selfOnly===true||kind==='guard'
+  const range=selfOnly?0:Math.max(5,Math.min(600,numberOr(a.range,5))),uses=Math.max(0,Math.min(20,Math.floor(numberOr(a.uses,0))))
+  const resource=typeof a.resource==='string'&&Object.hasOwn(profile?.resources??{},a.resource)?a.resource:null
+  const max=resource?Math.max(0,Math.min(200,Math.floor(numberOr(profile.resources[resource]?.max,0)))):null
+  const cost=resource?Math.max(1,Math.min(200,Math.floor(numberOr(a.resourceCost,1)))):0
+  return {id:'custom-'+i,name:a.name.slice(0,80),kind,selfOnly,resource,resourceLabel:resource?profile.resources[resource]?.label??resource:null,resourceMax:max,resourceCost:cost,strikes:kind==='attack'?Math.max(1,Math.min(4,Math.floor(numberOr(a.strikes,1)))):1,critMin:Math.max(19,Math.min(20,numberOr(a.critMin,20))),maxHealFraction:a.maxHealFraction===.5?.5:1,description:typeof a.description==='string'?a.description:'',range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:['control','guard'].includes(kind)?[]:normalizeDamage([{dice,type:a.damageType}]),uses,example:!profile?.actions}
  }).filter(Boolean)
 }
 export function buildCombatActions(m,side){

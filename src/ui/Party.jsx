@@ -3,7 +3,18 @@ import Icon from './Icon'
 import Portrait from './Portrait'
 import TokenGenerator from './TokenGenerator'
 import {DEFAULT_PROFILE,DAMAGE_TYPES,ABILITIES,parseDice} from './combat-actions'
-export const DEFAULT_PARTY={name:'Aventureros',members:[{id:'demo1',name:'Personaje 1',role:'Mago',level:5,hp:32,ac:13,initiative:18,combatProfile:{speed:30,actions:[{name:'Proyectil de fuego (ejemplo)',kind:'attack',bonus:6,dice:'2d10',damageType:'fire',range:120,uses:0},{name:'Hechizo de salvación (ejemplo)',kind:'save',dc:14,save:'dex',half:true,dice:'2d8',damageType:'cold',range:60,uses:2}]}},{id:'demo2',name:'Personaje 2',role:'Guerrero',level:5,hp:49,ac:17,initiative:16,combatProfile:{speed:30,actions:[{name:'Espada (ejemplo)',kind:'attack',bonus:6,dice:'1d8+3',damageType:'slashing',range:5,uses:0}]}},{id:'demo3',name:'Personaje 3',role:'Clérigo',level:5,hp:40,ac:16,initiative:12,combatProfile:{speed:30,actions:[{name:'Maza (ejemplo)',kind:'attack',bonus:5,dice:'1d6+2',damageType:'bludgeoning',range:5,uses:0},{name:'Curación (ejemplo)',kind:'heal',dice:'2d8+3',range:30,uses:3}]}},{id:'demo4',name:'Personaje 4',role:'Pícaro',level:5,hp:31,ac:14,initiative:10,combatProfile:{speed:30,actions:[{name:'Arco corto (ejemplo)',kind:'attack',bonus:6,dice:'1d6+3',damageType:'piercing',range:80,uses:0}]}}]}
+import CharacterBuilder from './CharacterBuilder'
+import {buildCharacterPool,MAX_ACTIONS,defaultModifiers} from '../data/character-pool'
+const demo=(id,name,role,klass,level,hp,ac,initiative,subclass='')=>{
+ const mods=defaultModifiers(klass),pool=buildCharacterPool({classId:klass,subclass,level,modifiers:mods})
+ return {id,name,role,level,hp,ac,initiative,combatProfile:{speed:30,characterClass:klass,subclass,modifiers:mods,saves:mods,resources:pool.resources,actions:pool.actions}}
+}
+export const DEFAULT_PARTY={name:'Aventureros',members:[
+ demo('demo1','Personaje 1','Mago','wizard',5,32,13,18,'Evocador'),
+ demo('demo2','Personaje 2','Guerrero','fighter',5,49,17,16,'Campeón'),
+ demo('demo3','Personaje 3','Clérigo','cleric',5,40,16,12,'Dominio de la Vida'),
+ demo('demo4','Personaje 4','Pícaro','rogue',5,31,14,10,'Ladrón')
+]}
 export function loadParties(){try{const v=JSON.parse(localStorage.getItem('el-tablero-parties-v1'));return Array.isArray(v)&&v.length?v:[{...DEFAULT_PARTY,id:'demo'}]}catch{return [{...DEFAULT_PARTY,id:'demo'}]}}
 const defaultAbility=()=>({name:'Nueva habilidad',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,dc:12,save:'dex',half:false,effect:'slowed',uses:0})
 const saveLabels={str:'FUE',dex:'DES',con:'CON',int:'INT',wis:'SAB',cha:'CAR'}
@@ -11,24 +22,28 @@ function CombatProfile({member,onChange}){
  const profile=member.combatProfile??DEFAULT_PROFILE
  const update=(k,v)=>onChange({...profile,[k]:v})
  const patch=(i,k,v)=>update('actions',profile.actions.map((a,j)=>j===i?{...a,[k]:v}:a))
- return <details className="party-combat-profile"><summary>Habilidades y movimiento</summary>
-  {!member.combatProfile&&<p className="small">Se usa un ataque de ejemplo hasta que configures este personaje.</p>}
+ return <details className="party-combat-profile"><summary>Constructor de personaje · habilidades y movimiento ({profile.actions.length})</summary>
+  <CharacterBuilder member={member} profile={profile} onChange={onChange}/>
+  {!member.combatProfile&&<p className="small">El ataque y Esquivar de ejemplo son el perfil provisional. Añade el pool de tu clase o configura las habilidades reales.</p>}
   <div className="profile-speed"><label>Movimiento (pies)<input type="number" min="0" max="120" step="5" value={profile.speed??30} onChange={e=>update('speed',Math.max(0,Math.min(120,Number(e.target.value)||0)))}/></label></div>
   <p className="small">Bonos de salvación (0 si no se definen).</p><div className="profile-saves">{ABILITIES.map(k=><label key={k}>{saveLabels[k]}<input type="number" min="-10" max="20" value={profile.saves?.[k]??0} onChange={e=>update('saves',{...(profile.saves??{}),[k]:Math.max(-10,Math.min(20,Number(e.target.value)||0))})}/></label>)}</div>
+  {Object.keys(profile.resources??{}).length>0&&<div className="profile-resources"><p className="eyebrow">RECURSOS POR COMBATE</p><div className="profile-saves">{Object.entries(profile.resources).map(([k,r])=><label key={k}>{r.label}<input type="number" min="0" max="200" value={r.max} onChange={e=>update('resources',{...profile.resources,[k]:{...r,max:Math.max(0,Math.min(200,Number(e.target.value)||0))}})}/></label>)}</div></div>}
   <div className="profile-actions">{profile.actions.map((a,i)=><div className="profile-action" key={i}>
     <label>Nombre<input maxLength={80} value={a.name??''} onChange={e=>patch(i,'name',e.target.value)}/></label>
-    <label>Tipo<select value={a.kind??'attack'} onChange={e=>patch(i,'kind',e.target.value)}><option value="attack">Ataque / conjuro con ataque</option><option value="save">Daño con salvación</option><option value="heal">Curación</option><option value="control">Control por salvación</option></select></label>
-    <label>Alcance (pies)<input type="number" min="5" max="600" value={a.range??5} onChange={e=>patch(i,'range',Math.max(5,Math.min(600,Number(e.target.value)||5)))}/></label>
-    {a.kind==='attack'&&<label>Bonificador de ataque<input type="number" min="-10" max="30" value={a.bonus??4} onChange={e=>patch(i,'bonus',Number(e.target.value)||0)}/></label>}
+    <label>Tipo<select value={a.kind??'attack'} onChange={e=>patch(i,'kind',e.target.value)}><option value="attack">Ataque / conjuro con ataque</option><option value="save">Daño con salvación</option><option value="heal">Curación</option><option value="control">Control por salvación</option><option value="guard">Defensa / Esquivar</option></select></label>
+    {a.kind!=='guard'&&<label>Alcance (pies)<input type="number" min="0" max="600" value={a.range??5} onChange={e=>patch(i,'range',Math.max(0,Math.min(600,Number(e.target.value)||0)))}/></label>}
+    {a.kind==='attack'&&<><label>Bonificador de ataque<input type="number" min="-10" max="30" value={a.bonus??4} onChange={e=>patch(i,'bonus',Number(e.target.value)||0)}/></label><label>Tiradas de ataque<input type="number" min="1" max="4" value={a.strikes??1} onChange={e=>patch(i,'strikes',Math.max(1,Math.min(4,Number(e.target.value)||1)))}/></label></>}
     {['save','control'].includes(a.kind)&&<><label>CD<input type="number" min="1" max="35" value={a.dc??12} onChange={e=>patch(i,'dc',Number(e.target.value)||12)}/></label><label>Salvación<select value={a.save??'dex'} onChange={e=>patch(i,'save',e.target.value)}>{ABILITIES.map(k=><option key={k} value={k}>{saveLabels[k]}</option>)}</select></label></>}
-    {a.kind!=='control'&&<label>Dados<input value={a.dice??''} placeholder="2d6+3" onChange={e=>patch(i,'dice',e.target.value)}/>{!parseDice(a.dice)&&<small>Formato inválido.</small>}</label>}
-    {!['heal','control'].includes(a.kind)&&<label>Tipo de daño<select value={a.damageType??'slashing'} onChange={e=>patch(i,'damageType',e.target.value)}>{DAMAGE_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}
+    {!['control','guard'].includes(a.kind)&&<label>Dados<input value={a.dice??''} placeholder="2d6+3" onChange={e=>patch(i,'dice',e.target.value)}/>{!parseDice(a.dice)&&<small>Formato inválido.</small>}</label>}
+    {!['heal','control','guard'].includes(a.kind)&&<label>Tipo de daño<select value={a.damageType??'slashing'} onChange={e=>patch(i,'damageType',e.target.value)}>{DAMAGE_TYPES.map(t=><option key={t}>{t}</option>)}</select></label>}
     {a.kind==='save'&&<label>Éxito<select value={a.half?'half':'none'} onChange={e=>patch(i,'half',e.target.value==='half')}><option value="none">Sin daño</option><option value="half">Mitad del daño</option></select></label>}
     {a.kind==='control'&&<label>Efecto (1 turno)<select value={a.effect??'slowed'} onChange={e=>patch(i,'effect',e.target.value)}><option value="slowed">Ralentizado</option><option value="restrained">Restringido</option><option value="stunned">Aturdido</option></select></label>}
+    {a.kind==='heal'&&<label>Objetivo<select value={a.selfOnly?'self':'ally'} onChange={e=>patch(i,'selfOnly',e.target.value==='self')}><option value="ally">Aliado o uno mismo</option><option value="self">Solo uno mismo</option></select></label>}
+    {Object.keys(profile.resources??{}).length>0&&<><label>Recurso compartido<select value={a.resource??''} onChange={e=>patch(i,'resource',e.target.value||null)}><option value="">Ninguno</option>{Object.entries(profile.resources).map(([k,r])=><option key={k} value={k}>{r.label}</option>)}</select></label>{a.resource&&<label>Coste del recurso<input type="number" min="1" max="200" value={a.resourceCost??1} onChange={e=>patch(i,'resourceCost',Math.max(1,Math.min(200,Number(e.target.value)||1)))}/></label>}</>}
     <label>Usos (0 = sin límite)<input type="number" min="0" max="20" value={a.uses??0} onChange={e=>patch(i,'uses',Math.max(0,Math.min(20,Number(e.target.value)||0)))}/></label>
     <button className="button" onClick={()=>update('actions',profile.actions.filter((_,j)=>j!==i))}>Quitar habilidad</button>
   </div>)}</div>
-  <button className="button" disabled={profile.actions.length>=8} onClick={()=>update('actions',[...profile.actions,defaultAbility()])}>+ Habilidad</button>
+  <button className="button" disabled={profile.actions.length>=MAX_ACTIONS} onClick={()=>update('actions',[...profile.actions,defaultAbility()])}>+ Habilidad</button>
   <p className="small">Estas son estadísticas configuradas por ti; los efectos complejos se aplican manualmente.</p>
  </details>
 }

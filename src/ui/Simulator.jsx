@@ -3,18 +3,18 @@ import Icon from './Icon'
 import Portrait from './Portrait'
 import TacticalMap from './TacticalMap'
 import {distanceFeet,reachableCells} from './map'
-import {createCombat,startCombat,activeToken,moveToken,nextTurn,resolveAction,autoTurn,adjustHP,canUseAction} from './combat-engine'
-const effectLabel={restrained:'Restringido',stunned:'Aturdido',slowed:'Ralentizado'}
-const kinds={attack:'Ataque',save:'Salvación',heal:'Curación',control:'Control'}
+import {createCombat,startCombat,activeToken,moveToken,nextTurn,resolveAction,autoTurn,adjustHP,canUseAction,resourceRemaining,actionTargets} from './combat-engine'
+const effectLabel={restrained:'Restringido',stunned:'Aturdido',slowed:'Ralentizado',guarded:'Esquivando'}
+const kinds={attack:'Ataque',save:'Salvación',heal:'Curación',control:'Control',guard:'Defensa'}
 const resultText={ally:'Victoria de los aventureros',enemy:'Victoria de los enemigos',draw:'Combate inconcluso'}
-function ActionLabel({action:a}){
- return <><strong>{a.name}</strong><small>{kinds[a.kind]} · {a.range} pies{a.longRange>a.range?' / '+a.longRange:''}{a.kind==='attack'?' · '+(a.bonus>=0?'+':'')+a.bonus+' al impacto':a.kind==='save'||a.kind==='control'?' · CD '+a.dc:''}{a.recharge?' · Recarga '+a.recharge+'–6':''}{a.uses?' · '+a.uses+' usos':''}</small><small>{a.damage.map(d=>d.dice+' '+d.type).join(' + ')}{a.kind==='control'?' · '+effectLabel[a.effect]:''}{a.manualEffect?' · Efectos extra manuales':''}</small></>
+function ActionLabel({action:a,actor}){
+ return <><strong>{a.name}</strong><small>{kinds[a.kind]} · {a.selfOnly?'Personal':a.range+' pies'}{a.longRange>a.range?' / '+a.longRange:''}{a.kind==='attack'?' · '+(a.bonus>=0?'+':'')+a.bonus+' al impacto':a.kind==='save'||a.kind==='control'?' · CD '+a.dc:''}{a.recharge?' · Recarga '+a.recharge+'–6':''}{a.uses?' · '+Math.max(0,a.uses-(actor?.used?.[a.id]??0))+' usos':''}{a.strikes>1?' · '+a.strikes+' tiradas':''}{a.resource?' · '+a.resourceLabel+' '+resourceRemaining(actor,a)+'/'+a.resourceMax:''}</small><small>{a.damage.map(d=>d.dice+' '+d.type).join(' + ')}{a.kind==='control'?' · '+effectLabel[a.effect]:''}{a.manualEffect?' · Efectos extra manuales':''}</small>{a.description&&<small>{a.description}</small>}</>
 }
 export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
  const [game,setGame]=useState(()=>createCombat(party,monsters)),[selected,setSelected]=useState(null),[targetId,setTargetId]=useState(null),[actionId,setActionId]=useState(''),[mode,setMode]=useState('enemies'),[playing,setPlaying]=useState(false),[feedback,setFeedback]=useState(''),[delta,setDelta]=useState(1),[confirmReset,setConfirmReset]=useState(false)
  const active=activeToken(game),focus=game.tokens.find(t=>t.id===selected)??active??game.tokens[0]
  const action=active?.combatActions.find(a=>a.id===actionId)??active?.combatActions[0]
- const options=game.tokens.filter(t=>t.currentHP>0&&active&&(action?.kind==='heal'?t.side===active.side:t.side!==active.side))
+ const options=game.tokens.filter(t=>actionTargets(active,action,t))
  const target=options.find(t=>t.id===targetId)??options[0]
  const automatic=game.phase==='combat'&&playing&&(mode==='all'||mode==='enemies'&&active?.side==='enemy')
  const reachable=useMemo(()=>game.phase==='combat'&&active?reachableCells(game.tokens,active.id,game.movement):null,[game.phase,game.tokens,active?.id,game.movement])
@@ -51,7 +51,7 @@ export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
    <p className="subtle map-help">{game.phase==='setup'?'Arrastra cualquier ficha a una casilla libre.':'Arrastra la ficha del turno activo o pulsa una casilla iluminada. Haz clic en otra criatura para seleccionarla como objetivo.'}</p>
    {feedback&&<p role="status" className="error">{feedback}</p>}</section>
    <section className="panel"><div className="section-head"><div><p className="eyebrow">ACCIONES DEL TURNO</p><h2><Icon name="sword"/> {game.phase==='combat'?active?.name:'Preparación'}</h2></div>{game.phase==='combat'&&<span className={'badge '+(game.acted?'':'ok')}>{game.acted?'Acción utilizada':'1 acción'}</span>}</div>
-   {game.phase==='combat'?<><div className="combat-actions-list">{active?.combatActions.map(a=><button key={a.id} className={'combat-action '+(a.id===action?.id?'selected':'')} onClick={()=>{setActionId(a.id);setFeedback('')}} aria-pressed={a.id===action?.id}><ActionLabel action={a}/></button>)}</div>
+   {game.phase==='combat'?<><div className="combat-actions-list">{active?.combatActions.map(a=><button key={a.id} className={'combat-action '+(a.id===action?.id?'selected':'')} onClick={()=>{setActionId(a.id);setFeedback('')}} aria-pressed={a.id===action?.id}><ActionLabel action={a} actor={active}/></button>)}</div>
    {!active?.combatActions.length&&<p>Esta ficha no tiene habilidades compatibles con el motor. Consulta la ficha y resuelve manualmente.</p>}
    {action&&<><label>Objetivo<select value={target?.id??''} onChange={e=>setTargetId(e.target.value)} disabled={automatic||!options.length}>{!options.length&&<option value="">Sin objetivo</option>}{options.map(t=><option key={t.id} value={t.id}>{t.name} · {t.currentHP}/{t.maxHP} PV · {distanceFeet(active,t)} pies</option>)}</select></label><button className="button primary wide" disabled={Boolean(invalid)||automatic} onClick={attack}>Resolver {kinds[action.kind].toLowerCase()}</button>{invalid&&<p className="small">{invalid}</p>}</>}
    </>:<p>{game.phase==='finished'?resultText[game.winner]:'Inicia el combate para usar las habilidades.'}</p>}
