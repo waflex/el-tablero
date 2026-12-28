@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 const toStr = (val) => {
   if (!val) return ''
   if (typeof val === 'string') return val
@@ -20,6 +21,7 @@ function mod(v) {
 }
 
 export default function MonsterModal({ monster, onClose }) {
+  useEffect(() => { const escape = event => { if (event.key === 'Escape') onClose() }; window.addEventListener('keydown', escape); return () => window.removeEventListener('keydown', escape) }, [onClose])
   const {
     nombre, tipo, tamaño, cr, alineacion,
     hp, ca, velocidad, sentidos, idiomas, tip, img_url,
@@ -30,8 +32,8 @@ export default function MonsterModal({ monster, onClose }) {
 
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="stat-block" onClick={e => e.stopPropagation()}>
-        <button className="sb-close" onClick={onClose} title="Cerrar">
+      <div className="stat-block" role="dialog" aria-modal="true" aria-label={nombre} onClick={e => e.stopPropagation()}>
+        <button className="sb-close" onClick={onClose} title="Cerrar" aria-label="Cerrar ficha">
           <i className="ra ra-cross" />
         </button>
 

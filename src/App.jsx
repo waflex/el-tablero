@@ -1,120 +1,77 @@
-import { useState } from 'react'
-import ThemeSelector from './components/ThemeSelector'
-import ConditionGrid from './components/ConditionGrid'
-import EncounterParams from './components/EncounterParams'
-import EncounterResult from './components/EncounterResult'
-import { useEncounterGenerator } from './hooks/useEncounterGenerator'
-import ResizableSidebar from './components/ResizableSidebar'
+import { useEffect, useState } from 'react'
+import Icon from './ui/Icon'
+import Portrait from './ui/Portrait'
+import Simulator from './ui/Simulator'
+import Party, {loadParties} from './ui/Party'
+import MonsterModal from './components/MonsterModal'
 import { THEMES, CONDITIONS } from './data/gameData'
-
-const DEFAULT_PARAMS = {
-  players: 4, level: 5, difficulty: 2, monsterCount: 3, extraContext: '',
+import { getCreatures } from './ui/bestiary'
+import {budgetFor, creatureXP, difficultyLabels, formatCR, pickEncounter, summarize} from './ui/encounter'
+const initial={edition:'2024',players:4,level:5,difficulty:2,monsterCount:5,theme:'dungeon',conditions:[],extraContext:''}
+const tabs=[['constructor','Constructor','sword'],['bestiary','Bestiario','book'],['parties','Mis parties','party'],['simulator','Simulador','map']]
+const fmt=n=>Number(n).toLocaleString('es-CL')
+function Controls({params,setParams,onGenerate,loading,error}){
+ const patch=(k,v)=>setParams(s=>({...s,[k]:v}))
+ const number=(k,min,max,label)=><label>{label}<input type="number" min={min} max={max} value={params[k]} onChange={e=>patch(k,Math.max(min,Math.min(max,Number(e.target.value)||min)))}/></label>
+ return <aside className="panel controls"><p className="eyebrow">01 · CONFIGURACIÓN</p><h2>Crear encuentro</h2><p className="subtle">Prepara el desafío de tu mesa.</p><div className="ornament"/>
+ <label>Reglamento<select value={params.edition} onChange={e=>setParams(s=>({...s,edition:e.target.value,difficulty:Math.min(s.difficulty,e.target.value==='2024'?3:4)}))}><option value="2024">D&amp;D 2024</option><option value="2014">D&amp;D 2014</option></select></label>
+ <div className="field-grid">{number('players',1,12,'Jugadores')}{number('level',1,20,'Nivel medio')}</div>
+ <fieldset><legend>Dificultad</legend><div className="difficulty">{difficultyLabels(params.edition).map((s,i)=><button aria-pressed={params.difficulty===i+1} key={s} className={params.difficulty===i+1?'selected':''} onClick={()=>patch('difficulty',i+1)}>{s}</button>)}</div></fieldset>
+ <label>Entorno<select value={params.theme} onChange={e=>patch('theme',e.target.value)}>{THEMES.map(t=><option key={t.id} value={t.id}>{t.label}</option>)}</select></label>
+ <fieldset><legend>Condiciones ambientales</legend><div className="conditions">{CONDITIONS.map(c=><button key={c.id} aria-pressed={params.conditions.includes(c.id)} className={'chip '+(params.conditions.includes(c.id)?'selected':'')} onClick={()=>patch('conditions',params.conditions.includes(c.id)?params.conditions.filter(v=>v!==c.id):[...params.conditions,c.id])}><span>{params.conditions.includes(c.id)?'✓':'+'}</span> {c.label}</button>)}</div></fieldset>
+ {number('monsterCount',1,12,'Cantidad de criaturas')}
+ <label>Fuente del bestiario<input value={'Open5e · SRD '+params.edition} readOnly/></label>
+ <label>Contexto adicional<textarea value={params.extraContext} onChange={e=>patch('extraContext',e.target.value)} placeholder="Describe el lugar, objetivo o situación..." rows={3}/></label>
+ <button className="button primary wide" onClick={onGenerate} disabled={loading}><Icon name="sword"/>{loading?'Consultando bestiario…':'Forjar encuentro'}</button>
+ <p className="subtle small">Vista previa sin IA: sugerencia por XP desde el SRD. El contexto se conserva como nota.</p>
+ {error&&<p className="error" role="alert">{error}</p>}</aside>
 }
-
-const PHASE_LABELS = {
-  ai:     'Consultando al Dungeon Master...',
-  open5e: 'Cargando bestiario...',
+function CreatureList({monsters,onSelect,selected,onQty,onRemove}){
+ return <div className="creature-list">{monsters.map(m=><div className={'creature-row '+(selected?.slug===m.slug?'selected':'')} key={m.slug}><button className="creature-main" onClick={()=>onSelect(m)}><Portrait creature={m}/><span><strong>{m.nombre}</strong><small>{m.tipo} · {m.source}</small></span></button><span className="cr">CR {formatCR(m.cr)}</span><div className="quantity"><button aria-label={'Reducir '+m.nombre} onClick={()=>onQty(m.slug,-1)} disabled={m.quantity<=1}>−</button><b>{m.quantity}</b><button aria-label={'Aumentar '+m.nombre} onClick={()=>onQty(m.slug,1)} disabled={m.quantity>=12}>+</button></div><strong>{fmt(creatureXP(m)*m.quantity)} XP</strong><button className="small-button" aria-label={'Quitar '+m.nombre} onClick={()=>onRemove(m.slug)}>×</button></div>)}</div>
 }
-
-export default function App() {
-  const [selectedTheme, setSelectedTheme]           = useState('dungeon')
-  const [selectedConditions, setSelectedConditions] = useState([])
-  const [params, setParams]                         = useState(DEFAULT_PARAMS)
-  const { monsters, loading, error, phase, generate } = useEncounterGenerator()
-
-  const handleGenerate = () => {
-    const theme = THEMES.find(t => t.id === selectedTheme)
-    const conditionLabels = selectedConditions.map(
-      id => CONDITIONS.find(c => c.id === id)?.label ?? id
-    )
-    generate({
-      theme: theme?.description ?? selectedTheme,
-      conditions: conditionLabels,
-      players: params.players,
-      level: params.level,
-      difficulty: params.difficulty,
-      monsterCount: params.monsterCount,
-      extraContext: params.extraContext,
-    })
-  }
-
-  return (
-    <div style={{ display: 'flex', minHeight: '100vh' }}>
-
-      {/* Sidebar */}
-      <ResizableSidebar>
-        {/* Logo */}
-        <div style={{ marginBottom: '1.5rem' }}>
-          <h1 style={{ fontSize: '1rem', color: 'var(--color-crimson-600)', lineHeight: 1.2 }}>
-            <i className="ra ra-sword ra-fw" style={{ color: 'var(--color-gold-500)', marginRight: '0.4rem' }} />
-            El Tablero
-          </h1>
-          <p style={{ fontSize: '0.72rem', color: 'var(--color-stone-400)', fontStyle: 'italic', marginTop: '0.2rem' }}>
-            Generador de encuentros D&D 5e
-          </p>
-        </div>
-
-        <ThemeSelector selected={selectedTheme} onChange={setSelectedTheme} />
-        <ConditionGrid selected={selectedConditions} onChange={setSelectedConditions} />
-        <EncounterParams params={params} onChange={setParams} />
-
-        <button className="btn-generate" onClick={handleGenerate} disabled={loading}>
-          {loading ? (
-            <span style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <span style={{ display: 'flex', gap: '3px' }}>
-                <span className="loading-dot" />
-                <span className="loading-dot" />
-                <span className="loading-dot" />
-              </span>
-              {PHASE_LABELS[phase] ?? 'Procesando...'}
-            </span>
-          ) : (
-            <>
-              <i className="ra ra-lightning-sword ra-fw" />
-              Forjar encuentro
-            </>
-          )}
-        </button>
-
-        {error && <div className="error-box"><i className="ra ra-skull ra-fw" /> {error}</div>}
-      </ResizableSidebar>
-
-      {/* Main content */}
-      <main style={{ flex: 1, padding: '2rem', overflowY: 'auto' }}>
-
-        {/* Header */}
-        <div style={{ marginBottom: '2rem', borderBottom: '1px solid var(--color-cream-200)', paddingBottom: '1rem' }}>
-          <h1 style={{ fontSize: '1.5rem', color: 'var(--color-crimson-600)' }}>
-            Generador de Combates D&D
-          </h1>
-          <p style={{ fontSize: '0.9rem', color: 'var(--color-stone-400)', fontStyle: 'italic', marginTop: '0.25rem' }}>
-            Configura el encuentro en el panel izquierdo y forja tu batalla
-          </p>
-        </div>
-
-        {/* Empty state */}
-        {!monsters.length && !loading && (
-          <div style={{ textAlign: 'center', paddingTop: '5rem', color: 'var(--color-stone-300)' }}>
-            <i className="ra ra-dragon ra-5x" style={{ display: 'block', marginBottom: '1rem' }} />
-            <p style={{ fontFamily: 'var(--font-family-cinzel)', fontSize: '0.85rem', letterSpacing: '0.08em' }}>
-              El bestiario aguarda tus órdenes
-            </p>
-          </div>
-        )}
-
-        {/* Loading */}
-        {loading && (
-          <div style={{ textAlign: 'center', paddingTop: '5rem', color: 'var(--color-stone-400)' }}>
-            <i className="ra ra-burning-book ra-5x" style={{ display: 'block', marginBottom: '1rem', color: 'var(--color-crimson-500)', animation: 'pulse 1.5s ease-in-out infinite' }} />
-            <p style={{ fontFamily: 'var(--font-family-cinzel)', fontSize: '0.8rem', letterSpacing: '0.1em' }}>
-              {PHASE_LABELS[phase] ?? 'Consultando el bestiario...'}
-            </p>
-          </div>
-        )}
-
-        {/* Results */}
-        {!loading && <EncounterResult monsters={monsters} />}
-      </main>
-    </div>
-  )
+function Detail({monster,onModal}) {
+ if(!monster)return <aside className="panel detail empty-detail"><Icon name="book" size={48}/><h2>Ficha del bestiario</h2><p>Selecciona una criatura para consultar sus atributos y acciones.</p></aside>
+ return <aside className="panel detail"><p className="eyebrow">03 · FICHA DE CRIATURA</p><Portrait creature={monster} className="portrait-large"/><h2>{monster.nombre}</h2><p className="subtle">{monster.tamaño} · {monster.tipo} · {monster.source}</p><div className="ornament"/><div className="stats"><span><small>CR</small><b>{formatCR(monster.cr)}</b></span><span><small>PV</small><b>{monster.hp??'—'}</b></span><span><small>CA</small><b>{monster.ca??'—'}</b></span></div><p>Velocidad: {monster.velocidad||'—'}</p><h3>Atributos</h3><div className="ability-grid">{[['FUE','str'],['DES','dex'],['CON','con'],['INT','int'],['SAB','wis'],['CAR','cha']].map(([l,k])=><span key={k}><small>{l}</small><strong>{monster[k]??'—'}</strong></span>)}</div><h3>Rasgos y acciones</h3><ul className="action-list">{[...(monster.accionesEspeciales??[]),...(monster.acciones??[])].slice(0,5).map((a,i)=><li key={i}>{a.name}</li>)}</ul><button className="button wide" onClick={()=>onModal(monster)}><Icon name="book"/> Ficha completa</button><p className="subtle small">Datos: Open5e. Ilustración de fuente abierta cuando esté disponible; si no, token SVG original.</p></aside>
+}
+function Bestiary({edition,onEdition,add,onModal}){
+ const [query,setQuery]=useState(''),[results,setResults]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true)
+ const [page,setPage]=useState(1),[more,setMore]=useState(false)
+ useEffect(()=>{const c=new AbortController();setLoading(true);setError('');const t=setTimeout(()=>{getCreatures({edition,query,page,signal:c.signal,limit:24}).then(d=>{setResults(d.rows);setMore(d.next)}).catch(e=>{if(e.name!=='AbortError')setError(e.message)}).finally(()=>{if(!c.signal.aborted)setLoading(false)})},250);return()=>{clearTimeout(t);c.abort()}},[edition,query,page])
+ return <div className="panel bestiary-page"><div className="section-head"><div><p className="eyebrow">ARCHIVO DE CRIATURAS</p><h1>Bestiario</h1><p>Explora criaturas del SRD y añádelas a tu encuentro.</p></div><label>Reglamento<select value={edition} onChange={e=>{onEdition(e.target.value);setPage(1)}}><option value="2024">2024</option><option value="2014">2014</option></select></label></div><input className="search" placeholder="Buscar criaturas por nombre en inglés…" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} aria-label="Buscar criaturas"/>{loading&&<p className="subtle" role="status">Consultando Open5e…</p>}{error&&<p className="error" role="alert">{error}</p>} {!loading&&!results.length&&<p>No hay resultados.</p>}<div className="bestiary-grid">{results.map(m=><article key={m.slug} className="bestiary-card"><button className="bestiary-image" onClick={()=>onModal(m)}><Portrait creature={m}/></button><div className="card-copy"><p className="eyebrow">CR {formatCR(m.cr)} · {fmt(creatureXP(m))} XP</p><h3>{m.nombre}</h3><p>{m.tipo}</p><div className="flex-actions"><button className="button" onClick={()=>onModal(m)}>Ficha</button><button className="button primary" onClick={()=>add(m)}>+ Añadir</button></div></div></article>)}</div><div className="flex-actions pagination"><button className="button" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page}</span><button className="button" disabled={!more||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div><p className="subtle small">Fuentes: Open5e · SRD. Contenido propio e importación de compendios: fase posterior.</p></div>
+}
+export default function App(){
+ const [view,setView]=useState('constructor'),[params,setParams]=useState(initial),[monsters,setMonsters]=useState([]),[selected,setSelected]=useState(null),[modal,setModal]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[name,setName]=useState('Nuevo encuentro')
+ const [parties,setParties]=useState(loadParties),[activeId,setActiveId]=useState(parties[0].id)
+ const party=parties.find(p=>p.id===activeId)??parties[0]
+ useEffect(()=>{try{localStorage.setItem('el-tablero-parties-v1',JSON.stringify(parties))}catch{}},[parties])
+ const summary=summarize(monsters,params)
+ const pick=m=>setSelected(m)
+ const add=m=>{setMonsters(old=>old.some(r=>r.slug===m.slug)?old.map(r=>r.slug===m.slug?{...r,quantity:Math.min(12,r.quantity+1)}:r):[...old,{...m,quantity:1}]);setSelected(m);setNotice(m.nombre+' añadido al encuentro.')}
+ const qty=(slug,delta)=>setMonsters(old=>old.map(m=>m.slug===slug?{...m,quantity:Math.min(12,Math.max(1,m.quantity+delta))}:m))
+ const rm=slug=>{setMonsters(old=>old.filter(m=>m.slug!==slug));if(selected?.slug===slug)setSelected(null)}
+ async function generate(){
+  setLoading(true);setError('');setNotice('')
+  try{
+   const maxCR=Math.max(1,params.level+2)
+   const data=await getCreatures({edition:params.edition,maxCR,limit:250})
+   const rows=pickEncounter(data.rows,params)
+   if(!rows.length)throw new Error('No se encontró una combinación dentro del presupuesto. Prueba con el bestiario manual.')
+   setMonsters(rows);setSelected(rows[0]);setName(THEMES.find(t=>t.id===params.theme)?.label+' · Encuentro');setNotice('Sugerencia por XP creada. Ajusta las criaturas de forma manual.')
+  }catch(e){setError(e.message)}finally{setLoading(false)}
+ }
+ const save=()=>{try{localStorage.setItem('el-tablero-encounter-v1',JSON.stringify({name,params,monsters}));setNotice('Encuentro guardado en este navegador.')}catch{setNotice('No se pudo guardar el encuentro.')}}
+ const restore=()=>{try{const entry=JSON.parse(localStorage.getItem('el-tablero-encounter-v1'));if(entry&&Array.isArray(entry.monsters)){setName(entry.name);setParams(entry.params);setMonsters(entry.monsters);setSelected(entry.monsters[0]??null);setNotice('Encuentro recuperado.')}else setNotice('No hay un encuentro guardado.')}catch{setNotice('No hay un encuentro guardado.')}}
+ const useParty=p=>{setParams(old=>({...old,players:Math.min(12,p.members.length),level:Math.max(1,Math.min(20,Math.round(p.members.reduce((a,m)=>a+m.level,0)/p.members.length)))}));setView('constructor');setNotice('Party seleccionada: '+p.name)}
+ const detail=monsters.find(m=>m.slug===selected?.slug)??selected
+ return <div className="app-shell"><header className="topbar"><button className="brand" onClick={()=>setView('constructor')}><span className="brand-mark"><Icon name="sigil" size={43}/><Icon name="sword" size={24}/></span><span><strong>EL TABLERO</strong><small>Grimorio del director de juego</small></span></button><nav aria-label="Secciones">{tabs.map(([id,label,icon])=><button key={id} className={view===id?'active':''} aria-current={view===id?'page':undefined} onClick={()=>{setView(id);setNotice('')}}><Icon name={icon} size={20}/>{label}</button>)}</nav><span className="edition">D&amp;D {params.edition}</span></header>
+ <main className="workspace">{notice&&<div className="notice" role="status">{notice}<button aria-label="Cerrar aviso" onClick={()=>setNotice('')}>×</button></div>}
+ {view==='constructor'&&<div className="constructor-layout"><Controls params={params} setParams={setParams} onGenerate={generate} loading={loading} error={error}/><div className="encounter-workspace"><div className="scene-heading"><div><p className="eyebrow">02 · ESPACIO DE TRABAJO</p><input className="encounter-name" aria-label="Nombre del encuentro" value={name} onChange={e=>setName(e.target.value)}/><p>{params.players} jugadores · Nivel {params.level} · {difficultyLabels(params.edition)[params.difficulty-1]}</p></div><div className="flex-actions"><button className="button" onClick={restore}>Recuperar</button><button className="button" disabled={!monsters.length} onClick={save}><Icon name="save"/> Guardar</button></div></div>
+ <section className="panel xp-panel"><div className="section-head"><div><p className="eyebrow">PRESUPUESTO DEL ENCUENTRO</p><div className="xp-number">{fmt(summary.used)} <small>/ {fmt(summary.budget)} XP</small></div></div><span className={'badge '+(summary.remaining<0?'danger':'ok')}>{summary.remaining<0?'Sobre el presupuesto':'Dentro del presupuesto'}</span></div><div className="progress"><i className={summary.remaining<0?'over':''} style={{width:Math.min(100,summary.used/summary.budget*100)+'%'}}/></div><div className="space-between"><small>{summary.remaining>=0?fmt(summary.remaining)+' XP disponibles':fmt(-summary.remaining)+' XP en exceso'}</small><small>{summary.count} criaturas · {monsters.length} tipos</small></div>{params.edition==='2014'&&<p className="subtle small">XP base: {fmt(summary.xp)} · Multiplicador ×{summary.multiplier}</p>}</section>
+ <section className="panel"><div className="section-head"><div><h2>Criaturas del encuentro</h2><p>Ajusta cantidades y consulta las fichas.</p></div><button className="button" onClick={()=>setView('bestiary')}><Icon name="plus"/> Añadir criatura</button></div>{monsters.length?<CreatureList monsters={monsters} selected={detail} onSelect={pick} onQty={qty} onRemove={rm}/>:<div className="empty"><Icon name="sigil" size={74}/><h2>Un nuevo capítulo comienza</h2><p>Forja un encuentro desde el SRD o construye uno manualmente desde el bestiario.</p><button className="button" onClick={()=>setView('bestiary')}>Explorar el bestiario</button></div>}</section>
+ <section className="panel"><div className="section-head"><div><h2>Dirección del encuentro</h2><p>Notas del DM, condiciones y objetivos.</p></div></div><p className="eyebrow">CONTEXTO</p><p>{params.extraContext||'Sin contexto adicional.'}</p><p className="eyebrow">CONDICIONES</p><p>{params.conditions.map(id=>CONDITIONS.find(c=>c.id===id)?.label??id).join(' · ')||'Ninguna'}</p><div className="ornament"/><button className="button primary" disabled={!monsters.length} onClick={()=>setView('simulator')}><Icon name="map"/> Abrir mesa de combate</button></section></div><Detail monster={detail} onModal={setModal}/></div>}
+ {view==='bestiary'&&<Bestiary edition={params.edition} onEdition={edition=>setParams(s=>({...s,edition,difficulty:Math.min(s.difficulty,edition==='2024'?3:4)}))} add={add} onModal={setModal}/>}
+ {view==='parties'&&<Party parties={parties} setParties={setParties} activeId={activeId} setActiveId={setActiveId} onUse={useParty}/>}
+ {view==='simulator'&&<Simulator party={party} monsters={monsters} onBack={()=>setView('constructor')}/>}</main>
+ <footer>El Tablero · Propuesta UI · Contenido de Open5e / SRD · Sin conexión a servicios de IA desde el navegador.</footer>
+ {modal&&<MonsterModal monster={modal} onClose={()=>setModal(null)}/>}</div>
 }

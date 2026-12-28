@@ -158,18 +158,11 @@ export function normalizeMonster(raw, tip = '') {
   const acciones = (raw.actions ?? []).map(flattenDesc)
   const accionesEspeciales = (raw.special_abilities ?? raw.traits ?? []).map(flattenDesc)
 
-  // v2 illustration, fallback to 5etools mirror
-  const FIVETOOLS_BASE = 'https://raw.githubusercontent.com/5etools-mirror-2/5etools-img/main/bestiary'
-  const open5eImg = raw.illustration?.file_url
-    ? `https://api.open5e.com${raw.illustration.file_url}`
-    : raw.img_main ?? null
-
-  // 5etools uses Title Case names as filenames, sourced mostly from MM, MPMM, VGM, etc.
-  const sources = ['MM', 'MPMM', 'VGM', 'MTF', 'FTD', 'BMT']
-  const imgName = encodeURIComponent(raw.name)
-  const fiveToolsImg = `${FIVETOOLS_BASE}/${sources[0]}/${imgName}.webp`
-
-  const img_url = open5eImg ?? fiveToolsImg
+  // Only use illustrations attributed by the Open5e record.
+  const fileUrl = raw.illustration?.file_url
+  const img_url = typeof fileUrl === 'string'
+    ? (fileUrl.startsWith('https://') ? fileUrl : fileUrl.startsWith('/') ? 'https://api.open5e.com' + fileUrl : null)
+    : null
 
   return {
     slug:        raw.key ?? raw.slug,
@@ -184,7 +177,7 @@ export function normalizeMonster(raw, tip = '') {
     str, dex, con, int, wis, cha,
     acciones,
     accionesEspeciales,
-    sentidos:    raw.senses ?? '',
+    sentidos:    raw.senses ?? [raw.passive_perception != null ? 'Percepción pasiva '+raw.passive_perception : '', raw.darkvision_range ? 'Visión en la oscuridad '+raw.darkvision_range+' ft.' : '', raw.blindsight_range ? 'Vista ciega '+raw.blindsight_range+' ft.' : ''].filter(Boolean).join(', '),
     idiomas:     raw.languages ?? '—',
     img_url,
     tip,
