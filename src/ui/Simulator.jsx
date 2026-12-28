@@ -3,6 +3,7 @@ import Icon from './Icon'
 import Portrait from './Portrait'
 import TacticalMap from './TacticalMap'
 import {distanceFeet,reachableCells} from './map'
+import {copySavedPartyForSimulation} from '../data/party-state'
 import {createCombat,startCombat,activeToken,moveToken,nextTurn,resolveAction,autoTurn,adjustHP,canUseAction,resourceRemaining,actionTargets,runTrial,summarizeTrials} from './combat-engine'
 const effectLabel={restrained:'Restringido',stunned:'Aturdido',slowed:'Ralentizado',guarded:'Esquivando'}
 const kinds={attack:'Ataque',save:'Salvación',heal:'Curación',control:'Control',guard:'Defensa'}
@@ -10,7 +11,10 @@ const resultText={ally:'Victoria de los aventureros',enemy:'Victoria de los enem
 function ActionLabel({action:a,actor}){
  return <><strong>{a.name}</strong><small>{kinds[a.kind]} · {a.economy==='bonus'?'Adicional':'Acción'} · {a.areaRadius?'Radio '+a.areaRadius+' pies · ':''}{a.selfOnly?'Personal':a.range+' pies'}{a.longRange>a.range?' / '+a.longRange:''}{a.kind==='attack'?' · '+(a.bonus>=0?'+':'')+a.bonus+' al impacto':a.kind==='save'||a.kind==='control'?' · CD '+a.dc:''}{a.recharge?' · Recarga '+a.recharge+'–6':''}{a.uses?' · '+Math.max(0,a.uses-(actor?.used?.[a.id]??0))+' usos':''}{a.strikes>1?' · '+a.strikes+' tiradas':''}{a.resource?' · '+a.resourceLabel+' '+resourceRemaining(actor,a)+'/'+a.resourceMax:''}</small><small>{a.damage.map(d=>d.dice+' '+d.type).join(' + ')}{a.kind==='control'?' · '+effectLabel[a.effect]:''}{a.manualEffect?' · Efectos extra manuales':''}</small>{a.description&&<small>{a.description}</small>}</>
 }
-export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
+export default function Simulator({party:initialParty,monsters,savedParties=[],encounterName,visible=true,onBack,onModal,tokenImages}){
+ const [party,setParty]=useState(initialParty),[loadId,setLoadId]=useState(''),[pendingParty,setPendingParty]=useState(null)
+ const [usingSaved,setUsingSaved]=useState(false)
+ const saved=savedParties.find(p=>p.id===loadId)
  const [game,setGame]=useState(()=>createCombat(party,monsters)),[selected,setSelected]=useState(null),[targetId,setTargetId]=useState(null),[actionId,setActionId]=useState(''),[mode,setMode]=useState('all'),[playing,setPlaying]=useState(false),[feedback,setFeedback]=useState(''),[delta,setDelta]=useState(1),[confirmReset,setConfirmReset]=useState(false)
  const active=activeToken(game),focus=game.tokens.find(t=>t.id===selected)??active??game.tokens[0]
  const [speed,setSpeed]=useState(160),[trialResults,setTrialResults]=useState([]),[runningTrials,setRunningTrials]=useState(false)
@@ -20,10 +24,11 @@ export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
  const action=active?.combatActions.find(a=>a.id===actionId)??active?.combatActions[0]
  const options=game.tokens.filter(t=>actionTargets(active,action,t))
  const target=options.find(t=>t.id===targetId)??options[0]
- const automatic=game.phase==='combat'&&playing&&(mode==='all'||mode==='enemies'&&active?.side==='enemy')
+ const automatic=visible&&game.phase==='combat'&&playing&&(mode==='all'||mode==='enemies'&&active?.side==='enemy')
  const reachable=useMemo(()=>game.phase==='combat'&&active?reachableCells(game.tokens,active.id,game.movement):null,[game.phase,game.tokens,active?.id,game.movement])
  useEffect(()=>{if(!automatic)return;const t=setTimeout(()=>{setGame(s=>autoTurn(s));setFeedback('')},speed);return()=>clearTimeout(t)},[automatic,game,speed])
  useEffect(()=>{if(game.phase==='finished')setPlaying(false)},[game.phase])
+ useEffect(()=>{if(!visible){setPlaying(false);trialRun.current++;setRunningTrials(false)}},[visible])
  useEffect(()=>{if(game.phase==='combat'&&active){setSelected(active.id);setActionId('');setFeedback('')}},[active?.id,game.phase])
  const canDrag=id=>game.phase==='setup'||(game.phase==='combat'&&!automatic&&active?.id===id)
  const pick=id=>{setSelected(id);if(id!==active?.id)setTargetId(id);setFeedback('')}
@@ -38,6 +43,11 @@ export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
   setGame(result.state);setFeedback(result.error??'')
  }
  function start(auto=false){const next=startCombat(game);if(next===game)setFeedback('Necesitas al menos un aventurero y un enemigo.');else{setGame(next);setSelected(activeToken(next)?.id);setFeedback('');if(auto){setMode('all');setPlaying(true)}}}
+ function changeParty(next,fromSaved){
+  trialRun.current++;setRunningTrials(false);setTrialResults([]);setPlaying(false)
+  setParty(next);setUsingSaved(fromSaved);setGame(createCombat(next,monsters));setSelected(null);setTargetId(null);setActionId('');setFeedback('');setConfirmReset(false);setPendingParty(null)
+ }
+ function requestParty(next,fromSaved){if(game.phase==='setup'&&!trialResults.length&&!runningTrials)changeParty(next,fromSaved);else{setPlaying(false);trialRun.current++;setRunningTrials(false);setPendingParty({next,fromSaved})}}
  function reset(){trialRun.current++;setRunningTrials(false);setTrialResults([]);setPlaying(false);setGame(createCombat(party,monsters));setSelected(null);setTargetId(null);setFeedback('');setConfirmReset(false)}
  async function analyze(){
   const id=++trialRun.current
@@ -54,8 +64,8 @@ export default function Simulator({party,monsters,onBack,onModal,tokenImages}){
  const cards=side=>game.tokens.filter(t=>t.side===side).map(t=><button key={t.id} className={'combatant '+(focus?.id===t.id?'selected':'')+(active?.id===t.id&&game.phase==='combat'?' turn-current':'')+(t.currentHP===0?' combatant-defeated':'')+(target?.id===t.id&&game.phase==='combat'?' target-current':'')} onClick={()=>pick(t.id)}><Portrait variant={t.side} creature={t} tokenImages={tokenImages}/><span><strong>{t.name}</strong><small>{t.role||'PJ'}{t.side==='ally'?' · N'+t.level:''}{t.estimated?' · estimado':''} · CA {t.ac} · Ini. {t.initiative}</small><span className="hpbar"><i style={{width:100*t.currentHP/t.maxHP+'%'}}/></span>{t.conditions.length>0&&<small>{t.conditions.map(c=>effectLabel[c.type]??c.type).join(', ')}</small>}</span><small>{t.currentHP}/{t.maxHP} PV</small></button>)
  if(!game.tokens.length)return <div className="panel empty"><Icon name="map" size={58}/><h2>Prepara el encuentro</h2><p>Selecciona una party y criaturas en el constructor.</p><button onClick={onBack} className="button">Volver al constructor</button></div>
  const invalid=canUseAction(game,action,target)
- return <><div className="scene-heading"><div><p className="eyebrow">LIBRO DE COMBATE</p><h1>La mesa de combate</h1><p>Simulación local por turnos · D&D simplificado · Hasta 30 enemigos.</p></div><div className="flex-actions"><button className="button" onClick={onBack}>Volver al constructor</button>{confirmReset?<><button className="button primary" onClick={reset}>Confirmar reinicio</button><button className="button" onClick={()=>setConfirmReset(false)}>Cancelar</button></>:<button className="button" onClick={()=>setConfirmReset(true)}>Reiniciar</button>}</div></div>
-  <div className="combat-layout"><aside className="panel"><h2>La party</h2><p className="subtle">{party?.name??'Sin party'} · {party?.members?.length??0} PJ{party?.estimatedCount?' · '+party.estimatedCount+' estimados':''}</p><div className="ornament"/>{cards('ally')}<div className="ornament"/>
+ return <><div className="scene-heading"><div><p className="eyebrow">LIBRO DE COMBATE</p><h1>La mesa de combate</h1><p>{encounterName?encounterName+' · ':''}Simulación local por turnos · D&D simplificado · Hasta 30 enemigos.</p></div><div className="flex-actions"><button className="button" onClick={onBack}>Volver al constructor</button>{confirmReset?<><button className="button primary" onClick={reset}>Confirmar reinicio</button><button className="button" onClick={()=>setConfirmReset(false)}>Cancelar</button></>:<button className="button" onClick={()=>setConfirmReset(true)}>Reiniciar</button>}</div></div>
+  <div className="combat-layout"><aside className="panel"><h2>La party</h2><p className="subtle">{party?.name??'Sin party'} · {party?.members?.length??0} PJ{party?.estimatedCount?' · '+party.estimatedCount+' estimados':''}</p><div className="sim-party-picker"><label>Cargar desde Mis parties<select value={loadId} onChange={e=>setLoadId(e.target.value)}><option value="">Selecciona una party</option>{savedParties.map(p=><option key={p.id} value={p.id} disabled={!p.members.length}>{p.name||'Sin nombre'} · {p.members.length} PJ</option>)}</select></label><button className="button wide" disabled={!saved?.members.length||Boolean(pendingParty)} onClick={()=>requestParty(copySavedPartyForSimulation(saved),true)}>Cargar copia de la party</button>{usingSaved&&<button className="button wide" disabled={Boolean(pendingParty)} onClick={()=>requestParty(initialParty,false)}>Recuperar party temporal original</button>}<small>{usingSaved?'Copia independiente de la party guardada.':'Party temporal del encuentro. Se conserva al cambiar de sección.'}</small>{pendingParty&&<div className="simulation-confirm" role="status"><p>Se reiniciará solo este combate con {pendingParty.next.name} ({pendingParty.next.members.length} PJ). Las parties guardadas no cambian.</p><button className="button primary wide" onClick={()=>changeParty(pendingParty.next,pendingParty.fromSaved)}>Confirmar cambio</button><button className="button wide" onClick={()=>setPendingParty(null)}>Cancelar</button></div>}</div><div className="ornament"/>{cards('ally')}<div className="ornament"/>
   <h2>Control del combate</h2>
   {game.phase==='setup'?<><p>Todo está listo. Simula ambos bandos con los perfiles y recursos cargados; puedes ajustar las posiciones si lo necesitas.</p><button className="button primary wide" disabled={runningTrials||!monsters.length} onClick={()=>start(true)}><Icon name="sword"/> Simular combate</button><button className="button wide" disabled={runningTrials||!monsters.length} onClick={()=>{setMode('manual');start(false)}}>Iniciar en modo manual</button></>:<><p className="eyebrow">RONDA {game.round}</p><h3 className="active-name">{game.phase==='finished'?resultText[game.winner]:active?.name}</h3><p>{game.phase==='combat'?'Movimiento: '+game.movement+' pies · '+(game.acted?'Acción gastada':'Acción disponible')+' · '+(game.bonusActed?'Adicional gastada':'Adicional disponible'):''}</p></>}
   <label>Velocidad<select value={speed} onChange={e=>setSpeed(Number(e.target.value))}><option value="500">Pausada</option><option value="160">Rápida</option><option value="35">Muy rápida</option></select></label><label>Control automático<select value={mode} onChange={e=>{setMode(e.target.value);setPlaying(false)}}><option value="manual">Manual</option><option value="enemies">Solo enemigos</option><option value="all">Ambos bandos</option></select></label>

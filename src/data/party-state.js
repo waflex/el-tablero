@@ -95,3 +95,13 @@ export function prepareEncounterParty(party,params){
  }
  return {...party,name:party?.name??'Aventureros',members,estimatedCount:members.filter(m=>m.estimated).length,omittedCount:Math.max(0,source.length-count)}
 }
+
+// A simulation owns a detached snapshot. Browsing or editing the library
+// cannot change combatants, and loading a saved party is an explicit action.
+export function createSimulationSnapshot({party,params,monsters,name,id}){
+ return {id,name,params:structuredClone(params),party:structuredClone(prepareEncounterParty(party,params)),monsters:structuredClone(monsters)}
+}
+export function copySavedPartyForSimulation(party){
+ const members=(party?.members??[]).slice(0,12).map(member=>prepareEncounterParty({members:[member]},{players:1,level:clamp(member.level,1,20,5)}).members[0])
+ return structuredClone({...party,members,estimatedCount:members.filter(m=>m.estimated).length,omittedCount:0})
+}

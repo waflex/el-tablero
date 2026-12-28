@@ -76,3 +76,16 @@ test('exact repeated monster attacks are modeled without inventing mixed routine
  assert.equal(buildCombatActions({...foe,acciones:rows},'enemy').find(a=>a.strikes===2)?.name,'Multiataque · Claw')
  assert.equal(buildCombatActions({...foe,acciones:[...foe.acciones,{name:'Multiattack',desc:'The creature makes two Claw attacks and one Bite attack.'}]},'enemy').length,1)
 })
+test('simulation snapshot survives independent changes to party library and constructor; copying saved party retains individual levels',async()=>{
+ const {createSimulationSnapshot,copySavedPartyForSimulation}=await import('../src/data/party-state.js')
+ const original=structuredClone(DEFAULT_PARTY),monsters=[structuredClone(foe)],params={players:9,level:9}
+ const snapshot=createSimulationSnapshot({party:original,params,monsters,name:'Encuentro',id:'1'})
+ original.members[0].name='Cambiado';original.members.splice(1);params.players=1;monsters[0].quantity=1
+ assert.equal(snapshot.party.members.length,9);assert.notEqual(snapshot.party.members[0].name,'Cambiado')
+ assert.equal(snapshot.params.players,9);assert.equal(snapshot.monsters[0].quantity,3)
+ const mixed={id:'mixed',members:[createMember({id:'low',name:'Low',classId:'wizard',level:3}),createMember({id:'high',name:'High',classId:'cleric',level:9})]}
+ const copy=copySavedPartyForSimulation(mixed);assert.deepEqual(copy.members.map(x=>x.level),[3,9])
+ copy.members[0].combatProfile.resources.slot1.max=0
+ assert.equal(mixed.members[0].combatProfile.resources.slot1.max,4)
+ assert.equal(snapshot.party.members.length,9)
+})
