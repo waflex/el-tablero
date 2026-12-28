@@ -51,6 +51,27 @@ export function extractRepeatedAttack(name,description){
  const count=({two:2,three:3,four:4})[m[1].toLowerCase()]??Number(m[1])
  return {count,attack:m[2].trim()}
 }
+// Attack formulas may be alternatives or conditional riders, not additive.
+// Preserve only structured facts, never the descriptive prose.
+function attackDamageParts(strings){
+ const parts=[],conditional=[]
+ for(const text of strings){
+  const matches=[...text.matchAll(/\{@damage\s+([^}|]+)(?:\|[^}]*)?\}\s*\)?\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi)]
+  let previous=0
+  for(const m of matches){
+   const dice=diceValue(m[1]),type=m[2].toLowerCase(),prefix=text.slice(previous,m.index),sentence=text.slice(text.lastIndexOf('.',m.index)+1,m.index)
+   previous=m.index+m[0].length
+   if(!dice)continue
+   if(/\bif\b/i.test(sentence)){
+    if(/moved\s+20\+?\s+feet straight toward/i.test(sentence)&&/extra/i.test(sentence))conditional.push({dice,type,condition:'charge',minFeet:20,effect:'prone'})
+    continue // other conditional riders are left to the DM
+   }
+   if(/\bor\b/i.test(prefix)&&parts.length)continue // versatile/alternative damage is not additive
+   parts.push({dice,type})
+  }
+ }
+ return {parts,conditional}
+}
 export function summarizeTaggedAction(action){
  if(typeof action?.name!=='string')return null
  const tags=getTags([action.name,action.entries])
@@ -68,8 +89,8 @@ export function summarizeTaggedAction(action){
  const singleTarget=/\b(?:one|a) (?:target|creature)\b/i.test(joined)&&!/(?:cone|sphere|radius|cube|each creature|every creature|any number)/i.test(joined)
  const explicitHalf=/half (?:as much )?damage/i.test(joined)
  const targetRange=joined.match(/(?:within|range)\s+(\d+)\s*(?:ft\.|feet)/i)?.[1]??null
- const repeat=extractRepeatedAttack(action.name,joined)
- const mechanics={...(repeat?{repeat}:{}),modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge,singleTarget,explicitHalf,targetRange}
+ const repeat=extractRepeatedAttack(action.name,joined),attackDamage=attackDamageParts(strings)
+ const mechanics={...(hit.length&&attackDamage.parts.length?{attackDamage:attackDamage.parts,conditionalDamage:attackDamage.conditional}:{}),...(repeat?{repeat}:{}),modes,hit,dc,damage,dice,damageTypes,reaches,ranges,conditions,spells,savingThrows,recharge,singleTarget,explicitHalf,targetRange}
  const desc=[modes.length?modes.join(' · '):'',hit.length?'Ataque '+hit.map(n=>Number(n)>=0?'+'+Number(n):n).join('/'):'',dc.length?'CD '+dc.join('/')+(savingThrows.length?' ('+savingThrows.join('/')+')':''):'',reaches.length?'Alcance '+reaches.join('/')+' pies':'',ranges.length?'Rango '+ranges.join('/')+' pies':'',damage.length?'Daño '+damage.join(' / '):'',damageTypes.length?'Tipos: '+damageTypes.join(', '):'',dice.length?'Dados '+dice.join(' / '):'',conditions.length?'Condiciones: '+conditions.join(', '):'',spells.length?'Hechizos: '+spells.join(', '):'',recharge?'Recarga '+(recharge==='6'?'6':recharge+'–6'):''].filter(Boolean).join(' · ')
  return {name:clean(action.name),desc:desc||'Consulta el efecto y condiciones exactas en la fuente original.',mechanics}
 }

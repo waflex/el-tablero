@@ -33,8 +33,16 @@ export function summarize(rows,params) {
 // Select legal candidates from a bounded catalog; this is a provisional
 // non-AI suggestion, not a complete encounter optimization engine.
 const THEMES={dungeon:['underdark','urban'],forest:['forest'],underdark:['underdark'],ocean:['underwater','coastal'],mountain:['mountain','hill'],city:['urban'],graveyard:['urban','underdark'],volcano:['mountain','planar, fire'],plane:['planar'],arctic:['arctic'],swamp:['swamp'],desert:['desert']}
+const normalized=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
 function environmentScore(m,params){
- const labels=Array.isArray(m.environments)?m.environments.map(x=>String(x).toLowerCase()):[]
+ const labels=Array.isArray(m.environments)?m.environments.map(normalized):[]
+ const context=normalized(params.extraContext),feywild=params.theme==='feywild'||(params.theme==='forest'&&/\bfey\s*wild\b|\bplano feerico\b/.test(context))
+ if(feywild){
+  if(labels.some(e=>/\bfey\s*wild\b/.test(e)))return 3
+  if(/\b(fey|feerico|feerica)\b/.test(normalized(m.tipo??m.type)))return 2
+  if(labels.some(e=>e==='forest'||e.startsWith('forest,')))return 1
+  return 0
+ }
  const wanted=THEMES[params.theme]??[]
  return labels.some(e=>wanted.some(w=>e===w||e.startsWith(w+',')))?1:0
 }

@@ -1,4 +1,4 @@
-import {CLASS_OPTIONS,buildCharacterPool,defaultModifiers,inferClass,refreshPool} from './character-pool.js'
+import {CLASS_OPTIONS,buildCharacterPool,defaultModifiers,inferClass,refreshPool,POOL_VERSION,defaultHealingThreshold} from './character-pool.js'
 
 export const PARTY_KEY='el-tablero-parties-v1'
 export const ACTIVE_KEY='el-tablero-active-party-v1'
@@ -16,22 +16,36 @@ function estimateSaves(klass,level,mods){
  const pb=2+Math.floor((level-1)/4)
  return Object.fromEntries(Object.entries(mods).map(([k,v])=>[k,v+(trainedSaves[klass]?.includes(k)?pb:0)]))
 }
+export const hitDie=klass=>dice[klass]??8
 export function estimatedHP(klass,level,con=2){
- const die=dice[klass]??8
+ const die=hitDie(klass)
  return Math.max(level,die+con+(level-1)*(Math.floor(die/2)+1+con))
 }
 export function createMember({id,name,classId='fighter',level=5,subclass,estimated=true}){
  const cls=CLASS_OPTIONS.find(c=>c.id===classId)??CLASS_OPTIONS.find(c=>c.id==='fighter')
  const mods=estimateMods(cls.id,level),sub=subclass??(level>=3?cls.subclasses[0]:'')
  const pool=buildCharacterPool({classId:cls.id,subclass:sub,level,modifiers:mods})
- return {id,name,role:cls.label,level,hp:estimatedHP(cls.id,level,mods.con),ac:armor[cls.id]??14,initiative:0,estimated,combatProfile:{speed:30,characterClass:cls.id,subclass:sub,modifiers:mods,saves:estimateSaves(cls.id,level,mods),resources:pool.resources,actions:pool.actions,poolLevel:level,poolClass:cls.id}}
+ return {id,name,role:cls.label,level,hp:estimatedHP(cls.id,level,mods.con),ac:armor[cls.id]??14,initiative:0,estimated,combatProfile:{speed:30,characterClass:cls.id,subclass:sub,modifiers:mods,saves:estimateSaves(cls.id,level,mods),resources:pool.resources,actions:pool.actions,poolLevel:level,poolClass:cls.id,poolVersion:POOL_VERSION,healThreshold:defaultHealingThreshold(cls.id)}}
 }
 export const DEFAULT_PARTY={id:'demo',name:'Aventureros',members:roles.slice(0,4).map((classId,i)=>createMember({id:'demo'+(i+1),name:'Personaje '+(i+1),classId,level:5}))}
+export function applyCombatProfile(member,profile){
+ const role=CLASS_OPTIONS.find(c=>c.id===profile.characterClass)?.label??member.role
+ if(!member.estimated||!profile.characterClass)return {...member,role,combatProfile:profile}
+ const mods=profile.modifiers??defaultModifiers(profile.characterClass),old=member.combatProfile
+ const saves=estimateSaves(profile.characterClass,member.level,mods)
+ for(const [key,value] of Object.entries(old?.saves??{})){
+  const before=estimateSaves(old.characterClass??profile.characterClass,member.level,old.modifiers??mods)[key]
+  if(value!==before&&value!==old.modifiers?.[key])saves[key]=value
+ }
+ // Explicit saves edited in the form itself must win.
+ if(old?.saves!==profile.saves)for(const [key,value] of Object.entries(profile.saves??{}))if(value!==old?.saves?.[key])saves[key]=value
+ return {...member,role,hp:estimatedHP(profile.characterClass,member.level,mods.con),ac:armor[profile.characterClass]??member.ac,combatProfile:{...profile,saves}}
+}
 export function loadParties(storage){
  try{
   storage??=globalThis.localStorage
   const v=JSON.parse(storage?.getItem(PARTY_KEY))
-  if(Array.isArray(v)&&v.length&&v.every(p=>p&&typeof p.id==='string'&&Array.isArray(p.members)))return v
+  if(Array.isArray(v)&&v.length&&v.every(p=>p&&typeof p.id==='string'&&Array.isArray(p.members)))return v.map(p=>({...p,members:p.members.map(m=>memberClass(m)&&m.combatProfile?.poolVersion!==POOL_VERSION?updateMemberBuild(m):m)}))
  }catch{}
  return [DEFAULT_PARTY]
 }
@@ -82,7 +96,7 @@ export function prepareEncounterParty(party,params){
   if(isDemo){
    return updateMemberBuild({...m,estimated:true},{level})
   }
-  if(known&&m.combatProfile?.poolLevel===m.level&&m.combatProfile?.poolClass===known&&m.combatProfile?.actions?.length)return m
+  if(known&&m.combatProfile?.poolLevel===m.level&&m.combatProfile?.poolClass===known&&m.combatProfile?.poolVersion===POOL_VERSION&&m.combatProfile?.actions?.length)return m
   if(known){const provisional=(!m.combatProfile||!m.combatProfile.actions?.length)&&m.hp===10&&m.ac===10;return updateMemberBuild(provisional?{...m,estimated:true}:m,provisional?{level}:{} )}
   if(m.combatProfile?.actions?.some(a=>!a.templateId)&&m.combatProfile.actions.some(a=>a.name!=='Ataque básico (ejemplo)'))return m
   // Unknown legacy entries get a usable provisional build without changing the saved record.

@@ -1,6 +1,7 @@
 export const THEMES = [
   { id: 'dungeon',   label: 'Mazmorra',    icon: 'ra-castle-emblem',  description: 'Mazmorra antigua y olvidada' },
   { id: 'forest',    label: 'Bosque',      icon: 'ra-pine-tree',       description: 'Bosque encantado profundo' },
+  { id: 'feywild',   label: 'Feywild',     icon: 'ra-kaleidoscope',   description: 'Plano feérico y naturaleza encantada' },
   { id: 'underdark', label: 'Inframundo',  icon: 'ra-spider-face',    description: 'Profundidades del Inframundo' },
   { id: 'ocean',     label: 'Océano',      icon: 'ra-anchor',         description: 'Océano y profundidades marinas' },
   { id: 'mountain',  label: 'Montaña',     icon: 'ra-mountains',  description: 'Picos montañosos salvajes' },

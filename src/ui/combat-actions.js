@@ -33,15 +33,15 @@ function actionFromOpen5e(a,id){
  // Open5e sometimes omits extra dice in the structured attack, but its SRD
  // text contains typed parenthesized rolls. Prefer those only if unambiguous.
  const matches=[...String(a.desc??'').matchAll(/\(([0-9]+d[0-9]+(?:\s*[+-]\s*\d+)?)\)\s*(acid|bludgeoning|cold|fire|force|lightning|necrotic|piercing|poison|psychic|radiant|slashing|thunder) damage/gi)]
- if(matches.length>damage.length&&matches.every(m=>parseDice(m[1])))damage=normalizeDamage(matches.map(m=>({dice:m[1],type:m[2]})))
+ if(matches.length>damage.length&&matches.every(m=>parseDice(m[1]))&&!/\bor\b|\bif\b|\bextra\b/i.test(String(a.desc??'')))damage=normalizeDamage(matches.map(m=>({dice:m[1],type:m[2]})))
  const range=numberOr(raw.range,numberOr(raw.reach,5)),longRange=numberOr(raw.long_range,range)
  return {id,name:a.name,kind:'attack',bonus,range,longRange,ranged:raw.range!=null,damage,manualEffect:/condition|saving throw|grapple|curse|target.*must/i.test(String(a.desc??''))||Boolean(a.usage_limits),limited:Boolean(a.usage_limits)}
 }
 function actionFrom5e(a,id){
  const m=a.mechanics
  if(!m||!m.damage?.length)return null
- const damage=normalizeDamage(m.damage.map((dice,i)=>({dice,type:m.damageTypes?.length===1?m.damageTypes[0]:m.damageTypes?.length===m.damage.length?m.damageTypes[i]:'untyped'})))
- if(!damage.length||damage.length!==m.damage.length)return null
+ const damage=normalizeDamage((m.attackDamage?.length?m.attackDamage:m.damage.map((dice,i)=>({dice,type:m.damageTypes?.length===1?m.damageTypes[0]:m.damageTypes?.length===m.damage.length?m.damageTypes[i]:'untyped'}))))
+ if(!damage.length||!m.attackDamage?.length&&damage.length!==m.damage.length)return null
  if(!m.hit?.length&&m.singleTarget&&m.dc?.length===1&&m.savingThrows?.length===1&&m.targetRange&&Number.isFinite(Number(m.targetRange))){
   return {id,name:a.name,kind:'save',dc:Number(m.dc[0]),save:abilityKey[m.savingThrows[0]],half:m.explicitHalf,range:Number(m.targetRange),longRange:Number(m.targetRange),damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.conditions?.length||m.spells?.length)}
  }
@@ -49,21 +49,21 @@ function actionFrom5e(a,id){
  const rangeValues=String(m.ranges?.[0]??'').split('/').map(Number)
  const ranged=Number.isFinite(rangeValues[0])&&rangeValues[0]>0
  const range=ranged?rangeValues[0]:numberOr(m.reaches?.[0],5)
- return {id,name:a.name,kind:'attack',bonus:Number(m.hit[0]),range,longRange:ranged?(rangeValues[1]||range):range,ranged,damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.dc?.length||m.conditions?.length||m.spells?.length||m.damageTypes?.length>1||m.modes?.length>1)}
+ return {id,name:a.name,kind:'attack',conditionalDamage:m.conditionalDamage??[],bonus:Number(m.hit[0]),range,longRange:ranged?(rangeValues[1]||range):range,ranged,damage,recharge:m.recharge?Number(m.recharge):null,manualEffect:Boolean(m.dc?.length||m.conditions?.length||m.spells?.length||m.damageTypes?.length>1||m.modes?.length>1)}
 }
 export const DEFAULT_PROFILE={speed:30,actions:[{name:'Ataque básico (ejemplo)',kind:'attack',bonus:4,dice:'1d8+2',damageType:'slashing',range:5,uses:0},{templateId:'dodge',name:'Esquivar',kind:'guard',selfOnly:true,range:0,uses:0}]}
-const types=['attack','save','heal','control','guard']
+const types=['attack','save','heal','control','guard','reaction']
 export function customActions(profile){
  return (profile?.actions??DEFAULT_PROFILE.actions).slice(0,48).map((a,i)=>{
   const kind=types.includes(a.kind)?a.kind:'attack',dice=String(a.dice??'')
-  if(!a.name?.trim()||(!['control','guard'].includes(kind)&&!parseDice(dice)))return null
-  const save=ABILITIES.includes(a.save)?a.save:'dex',effect=['restrained','stunned','slowed'].includes(a.effect)?a.effect:'slowed'
+  if(!a.name?.trim()||(!['control','guard','reaction'].includes(kind)&&!parseDice(dice)))return null
+  const save=ABILITIES.includes(a.save)?a.save:'dex',effect=['restrained','stunned','slowed','frightened','prone','poisoned','goaded'].includes(a.effect)?a.effect:'slowed'
   const selfOnly=a.selfOnly===true||kind==='guard'
-  const range=selfOnly?0:Math.max(5,Math.min(600,numberOr(a.range,5))),uses=Math.max(0,Math.min(20,Math.floor(numberOr(a.uses,0))))
+  const range=selfOnly||a.areaSelf?0:Math.max(5,Math.min(600,numberOr(a.range,5))),uses=Math.max(0,Math.min(20,Math.floor(numberOr(a.uses,0))))
   const resource=typeof a.resource==='string'&&Object.hasOwn(profile?.resources??{},a.resource)?a.resource:null
   const max=resource?Math.max(0,Math.min(200,Math.floor(numberOr(profile.resources[resource]?.max,0)))):null
   const cost=resource?Math.max(1,Math.min(200,Math.floor(numberOr(a.resourceCost,1)))):0
-  return {id:'custom-'+i,name:a.name.slice(0,80),kind,selfOnly,economy:a.economy==='bonus'?'bonus':'action',spell:a.spell===true||Boolean(resource&&(/^(slot\d+|pact|arcanum\d+)$/.test(resource))),areaRadius:kind==='save'?Math.max(0,Math.min(40,numberOr(a.areaRadius,0))):0,sneakDice:parseDice(a.sneakDice)?a.sneakDice:null,resource,resourceLabel:resource?profile.resources[resource]?.label??resource:null,resourceMax:max,resourceCost:cost,strikes:kind==='attack'?Math.max(1,Math.min(4,Math.floor(numberOr(a.strikes,1)))):1,critMin:Math.max(19,Math.min(20,numberOr(a.critMin,20))),maxHealFraction:a.maxHealFraction===.5?.5:1,description:typeof a.description==='string'?a.description:'',range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:['control','guard'].includes(kind)?[]:normalizeDamage([{dice,type:a.damageType},...(Array.isArray(a.extraDamage)?a.extraDamage:[])]),uses,example:!profile?.actions}
+  return {id:'custom-'+i,name:a.name.slice(0,80),kind,selfOnly,economy:kind==='reaction'?'reaction':a.economy==='bonus'?'bonus':'action',activateForm:typeof a.activateForm==='string'?a.activateForm:null,requiresForm:typeof a.requiresForm==='string'?a.requiresForm:null,tempHP:Math.max(0,Math.min(200,numberOr(a.tempHP,0))),formAC:Math.max(0,Math.min(40,numberOr(a.formAC,0))),areaSelf:a.areaSelf===true,enemiesOnly:a.enemiesOnly===true,targetType:a.targetType??null,maneuverDice:parseDice(a.maneuverDice)?a.maneuverDice:null,maneuverType:a.maneuverType,maneuverEffect:a.maneuverEffect,maneuverSave:ABILITIES.includes(a.maneuverSave)?a.maneuverSave:'str',maneuverDC:Math.max(1,Math.min(35,numberOr(a.maneuverDC,12))),maneuverSize:a.maneuverSize===true,sneakCost:Math.max(0,Math.min(10,numberOr(a.sneakCost,0))),injuredDice:parseDice(a.injuredDice)?a.injuredDice:null,formAllowed:a.formAllowed===true,slotLevel:Math.max(0,Math.min(9,numberOr(a.slotLevel,0))),spell:a.spell===true||Boolean(resource&&(/^(slot\d+|pact|arcanum\d+)$/.test(resource))),areaRadius:kind==='save'?Math.max(0,Math.min(40,numberOr(a.areaRadius,0))):0,sneakDice:parseDice(a.sneakDice)?a.sneakDice:null,resource,resourceLabel:resource?profile.resources[resource]?.label??resource:null,resourceMax:max,resourceCost:cost,strikes:kind==='attack'?Math.max(1,Math.min(8,Math.floor(numberOr(a.strikes,1)))):1,critMin:Math.max(19,Math.min(20,numberOr(a.critMin,20))),maxHealFraction:a.maxHealFraction===.5?.5:1,description:typeof a.description==='string'?a.description:'',range,longRange:range,ranged:range>5,bonus:Math.max(-10,Math.min(30,numberOr(a.bonus,4))),dc:Math.max(1,Math.min(35,numberOr(a.dc,12))),save,half:a.half===true,effect,damage:['control','guard','reaction'].includes(kind)?[]:normalizeDamage([{dice,type:a.damageType},...(Array.isArray(a.extraDamage)?a.extraDamage:[])]),uses,example:!profile?.actions}
  }).filter(Boolean)
 }
 export function buildCombatActions(m,side){
@@ -73,7 +73,7 @@ export function buildCombatActions(m,side){
   const id='action-'+i
   const normalized=a.mechanics?actionFrom5e(a,id):actionFromOpen5e(a,id)
   // Limited abilities without a clear recharge/uses must be resolved by DM.
-  return normalized&&(!normalized.limited||normalized.recharge)?[normalized]:[]
+  return normalized&&(!normalized.limited||normalized.recharge)?[{...normalized,spell:a.is_spell===true||a.mechanics?.isSpell===true}]:[]
  })
  for(const row of rows){
   const repeat=row.mechanics?.repeat??extractRepeatedAttack(row.name,row.desc)

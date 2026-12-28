@@ -2,17 +2,20 @@
 // not a legal character sheet or automatic grant of every class feature.
 // Attribution: https://www.dndbeyond.com/srd (CC BY 4.0).
 export const MAX_ACTIONS=48
+export const POOL_VERSION=2
+const healingDefaults={cleric:70,paladin:50,ranger:30,druid:50,bard:50,artificer:40,monk:35,fighter:35,warlock:45}
+export const defaultHealingThreshold=classId=>healingDefaults[classId]??30
 export const CLASS_OPTIONS=[
  {id:'artificer',label:'Artífice',subclasses:['Alquimista','Armero','Artillero','Herrero de Batalla','Cartógrafo'],primary:'int'},
  {id:'barbarian',label:'Bárbaro',subclasses:['Senda del Berserker','Senda del Corazón Salvaje','Senda del Árbol del Mundo','Senda del Fanático'],primary:'str'},
  {id:'bard',label:'Bardo',subclasses:['Colegio del Saber','Colegio del Valor','Colegio de la Danza','Colegio del Glamour'],primary:'cha'},
- {id:'cleric',label:'Clérigo',subclasses:['Dominio de la Vida','Dominio del Engaño','Dominio de la Luz','Dominio de la Guerra'],primary:'wis'},
- {id:'druid',label:'Druida',subclasses:['Círculo de la Tierra','Círculo de la Luna','Círculo de las Estrellas','Círculo del Mar'],primary:'wis'},
- {id:'fighter',label:'Guerrero',subclasses:['Campeón','Maestro de Batalla','Caballero Arcano','Guerrero Psiónico'],primary:'str'},
+ {id:'cleric',label:'Clérigo',subclasses:['Dominio de la Vida','Dominio del Engaño','Dominio de la Luz','Dominio de la Guerra','Dominio del Conocimiento (2014)','Dominio de la Naturaleza (2014)','Dominio de la Tempestad (2014)','Dominio de la Forja (2014)','Dominio de la Tumba (2014)','Dominio del Orden (2014)','Dominio de la Paz (2014)','Dominio del Crepúsculo (2014)'],primary:'wis'},
+ {id:'druid',label:'Druida',subclasses:['Círculo de la Tierra','Círculo de la Luna','Círculo de las Estrellas','Círculo del Mar','Círculo de las Esporas (2014)','Círculo del Pastor (2014)','Círculo de los Sueños (2014)','Círculo del Fuego Salvaje (2014)'],primary:'wis'},
+ {id:'fighter',label:'Guerrero',subclasses:['Campeón','Maestro de Batalla','Caballero Arcano','Guerrero Psiónico','Caballero Rúnico (2014)','Samurái (2014)','Caballero (2014)','Arquero Arcano (2014)','Caballero del Eco (2014)'],primary:'str'},
  {id:'monk',label:'Monje',subclasses:['Mano Abierta','Sombra','Elementos','Misericordia'],primary:'dex'},
  {id:'paladin',label:'Paladín',subclasses:['Juramento de Devoción','Juramento de los Ancestros','Juramento de Venganza','Juramento de Gloria'],primary:'cha'},
  {id:'ranger',label:'Explorador',subclasses:['Cazador','Acechador Sombrío','Maestro de Bestias','Viajero Feérico'],primary:'wis'},
- {id:'rogue',label:'Pícaro',subclasses:['Ladrón','Embaucador Arcano','Asesino','Espada del Alma'],primary:'dex'},
+ {id:'rogue',label:'Pícaro',subclasses:['Ladrón','Embaucador Arcano','Asesino','Espada del Alma','Duelista (2014)','Inquisitivo (2014)','Explorador (2014)','Mente Maestra (2014)','Fantasma (2014)'],primary:'dex'},
  {id:'sorcerer',label:'Hechicero',subclasses:['Hechicería Dracónica','Magia Salvaje','Mente Aberrante','Alma Mecánica'],primary:'cha'},
  {id:'warlock',label:'Brujo',subclasses:['Infernal','Archifata','Celestial','Gran Antiguo'],primary:'cha'},
  {id:'wizard',label:'Mago',subclasses:['Evocador','Adivinador','Abjurador','Ilusionista','Conjuración (2014)'],primary:'int'},
@@ -146,7 +149,74 @@ export function buildCharacterPool({classId,subclass='',level=1,modifiers={}}){
  }
  // Martial baseline scaling: an approximate Sneak Attack once per action,
  // subject to the usual advantage/adjacent ally requirement in the engine.
- if(classId==='rogue')for(const a of actions)if(a.weapon)a.sneakDice=Math.ceil(level/2)+'d6'
+ if(classId==='rogue'){
+  const sneakDice=Math.ceil(level/2)+'d6'
+  for(const a of actions)if(a.weapon){a.sneakDice=sneakDice;a.description='Ataque furtivo +'+sneakDice+' una vez por turno si hay ventaja efectiva o un aliado junto al enemigo, sin desventaja efectiva.'}
+  if(level>=5){
+   const weapon=actions.find(a=>a.templateId==='rapier')
+   for(const [id,name,effect] of [['cunning-trip','Golpe astuto: derribo','prone'],['cunning-poison','Golpe astuto: veneno (1 turno)','poisoned']])common(id,name,'attack',{...weapon,templateId:id,name,sneakCost:1,maneuverEffect:effect,maneuverDC:8+pb+mods.dex,maneuverSave:effect==='prone'?'dex':'con',maneuverSize:effect==='prone',description:'Sacrifica 1d6 del ataque furtivo, solo cuando se cumplen sus condiciones.'})
+  }
+ }
+ if(classId==='fighter'&&level>=2){
+  resources.surge={label:'Oleada de acción',max:level>=17?2:1}
+  for(const a of actions.filter(a=>a.weapon))common('surge-'+a.templateId,'Oleada de acción · '+a.name,'attack',{...a,templateId:'surge-'+a.templateId,name:'Oleada de acción · '+a.name,strikes:a.strikes*2,resource:'surge',resourceCost:1,description:'Aproximación: dos acciones de Ataque consecutivas, sin magia.'})
+ }
+ if(classId==='fighter'&&level>=3&&subclass==='Maestro de Batalla'){
+  resources.superiority={label:'Dados de superioridad',max:level>=15?6:level>=7?5:4}
+  const die=level>=18?'1d12':level>=10?'1d10':'1d8'
+  const base=actions.find(a=>a.templateId==='longsword')
+  const maneuverDC=8+pb+Math.max(mods.str,mods.dex)
+  for(const [id,name,effect,save] of [['trip','Ataque de derribo','prone','str'],['push','Ataque de empuje','push','str'],['menace','Ataque amenazador','frightened','wis'],['goad','Ataque provocador','goaded','wis']]){
+   common('maneuver-'+id,name,'attack',{...base,templateId:'maneuver-'+id,name,maneuverDice:die,maneuverEffect:effect,maneuverSave:save,maneuverDC,maneuverSize:['prone','push'].includes(effect),resource:'superiority',resourceCost:1,description:'Usa un dado de superioridad al primer impacto; '+(effect==='push'?'empuja hasta 15 pies si la salvación falla.':'aplica el efecto si la salvación falla.')})
+  }
+ }
+ if(classId==='fighter'&&level>=3&&subclass==='Guerrero Psiónico'){resources.psi={label:'Dados psiónicos',max:pb*2};const base=actions.find(a=>a.templateId==='longsword');common('psi-strike','Golpe psiónico','attack',{...base,templateId:'psi-strike',name:'Golpe psiónico',maneuverDice:level>=11?'1d10':level>=5?'1d8':'1d6',maneuverType:'force',resource:'psi',resourceCost:1,description:'Daño psiónico adicional al primer impacto.'})}
+ if(classId==='cleric'&&level>=2){
+  resources.channel={label:'Canalizar divinidad',max:level>=18?4:level>=6?3:2}
+  const spark=addMod((level>=18?4:level>=13?3:level>=7?2:1)+'d8',primary)
+  common('divine-spark-heal','Chispa divina · curación','heal',{dice:spark,range:30,resource:'channel',resourceCost:1})
+  common('divine-spark-harm','Chispa divina · daño radiante','save',{dice:spark,damageType:'radiant',range:30,save:'con',dc,half:true,resource:'channel',resourceCost:1})
+  common('turn-undead','Ahuyentar muertos vivientes (1 turno)','control',{range:30,save:'wis',dc,effect:'frightened',targetType:'undead',resource:'channel',resourceCost:1,description:'Solo no-muertos, control simplificado de un turno.'})
+ }
+ if(classId==='cleric'){
+  cantrip('toll-dead','Tañido de difuntos (Toll the Dead)',8,'necrotic',60,'wis')
+  const toll=actions.find(a=>a.templateId==='toll-dead');toll.injuredDice=tier+'d12'
+  saveSpell('inflict-wounds','Infligir heridas','2d10','necrotic',5,'con',1)
+  cast('spiritual-weapon','Arma espiritual (un ataque)','attack',addMod('1d8',primary),'force',60,'dex',2,{economy:'bonus',description:'Un ataque; concentración y persistencia no simuladas.'})
+  if(resources.slot2)common('cleric-hold','Inmovilizar persona (1 turno)','control',{range:60,save:'wis',dc,effect:'stunned',targetType:'humanoid',resource:'slot2',resourceCost:1,spell:true,description:'Humanoide, control simplificado de un turno.'})
+  saveSpell('spirit-guardians','Guardianes espirituales (pulso inicial)','3d8','radiant',0,'wis',3,{areaRadius:15,areaSelf:true,enemiesOnly:true,description:'Un pulso alrededor del clérigo; concentración y daño persistente manuales.'})
+  saveSpell('banishment','Destierro (control breve)','0','force',60,'cha',4,{half:false,description:'No se modela el traslado planar; usar control simplificado.',manualEffect:true})
+  // A non-damaging control is the relevant approximation, not a fake damage roll.
+  const banish=actions.find(a=>a.templateId==='banishment');if(banish){banish.kind='control';banish.effect='stunned'}
+  saveSpell('insect-plague','Plaga de insectos (pulso inicial)','4d10','piercing',120,'con',5,aoe(20))
+ }
+ if(classId==='cleric'&&level>=3&&subclass==='Dominio de la Luz')common('radiance-dawn','Resplandor del alba','save',{dice:'2d10+'+level,damageType:'radiant',range:0,save:'con',dc,half:true,areaRadius:30,areaSelf:true,enemiesOnly:true,resource:'channel',resourceCost:1})
+ if(classId==='cleric'&&level>=3&&subclass==='Dominio del Engaño'){cantrip('trickery-illusion','Distracción (perfil táctico)',6,'psychic',60,'wis');if(resources.slot3)control('trickery-hypnotic','Control ilusorio (perfil de simulación)','wis',60,'slot3','stunned')}
+ if(classId==='druid'&&level>=2){
+  resources.shape={label:'Usos de forma salvaje',max:level>=17?4:level>=6?3:2}
+  if(level>=3&&subclass==='Círculo de la Luna'){
+   common('moon-shape','Forma salvaje lunar (perfil de combate)','guard',{selfOnly:true,range:0,economy:'bonus',resource:'shape',resourceCost:1,activateForm:'moon',tempHP:3*level,formAC:13+mods.wis,description:'Perfil de bestia simplificado; PV temporales y CA lunar.'})
+   common('moon-claw','Ataque de bestia lunar','attack',{range:5,bonus:pb+Math.max(3,mods.str),dice:addMod(level>=9?'2d8':'1d8',Math.max(3,mods.str)),damageType:'slashing',strikes:level>=5?2:1,requiresForm:'moon',description:'Ataque de forma estimada, no ficha exacta de una bestia.'})
+   spell('moon-moonbeam','Rayo lunar · Luna (pulso inicial)','save','2d10','radiant',120,'con',2,{half:true,formAllowed:true})
+  }else if(level>=3&&subclass==='Círculo de las Estrellas'){
+   common('starry-form','Forma estrellada · Arquero','guard',{selfOnly:true,range:0,economy:'bonus',activateForm:'stars',resource:'shape',resourceCost:1,description:'Activa la forma de arquero; persistencia simplificada.'})
+   common('star-arrow','Flecha estelar','attack',{range:60,bonus:spellBonus,dice:addMod(level>=10?'2d8':'1d8',primary),damageType:'radiant',economy:'bonus',requiresForm:'stars'})
+   spell('stars-guiding','Rayo guía · Estrellas','attack','4d6','radiant',120,'dex',1)
+  }else if(level>=3&&subclass==='Círculo del Mar'){
+   common('sea-form','Forma marina · oleaje','guard',{selfOnly:true,range:0,economy:'bonus',activateForm:'sea',resource:'shape',resourceCost:1})
+   common('sea-wave','Oleaje del mar (un objetivo)','save',{range:level>=10?10:5,dc,save:'con',half:false,dice:Math.max(1,primary)+'d6',damageType:'cold',economy:'bonus',requiresForm:'sea',description:'Daño de oleaje; empuje y duración exactos simplificados.'})
+   saveSpell('sea-shatter','Estallido · Mar','3d8','thunder',60,'con',2,aoe(10))
+  }else if(level>=3&&subclass==='Círculo de las Esporas (2014)'){
+   common('spore-shape','Entidad simbiótica (perfil 2014)','guard',{selfOnly:true,range:0,activateForm:'spores',tempHP:4*level,resource:'shape',resourceCost:1})
+   common('spores-strike','Golpe simbiótico','attack',{range:5,bonus:pb+mods.str,dice:addMod('1d6',mods.str),damageType:'bludgeoning',extraDamage:[{dice:'1d6',type:'necrotic'}],requiresForm:'spores'})
+  }else if(level>=3&&subclass==='Círculo de los Sueños (2014)'){
+   resources.balm={label:'Dados de bálsamo feérico',max:level};common('dream-balm','Bálsamo de la Corte de Verano','heal',{range:120,dice:'1d6',economy:'bonus',resource:'balm',resourceCost:1})
+  }else if(level>=3&&subclass==='Círculo del Fuego Salvaje (2014)'){spell('wildfire-burning','Manos ardientes · Fuego Salvaje (objetivo único)','save','3d6','fire',15,'dex',1,{half:true});notes.push('El espíritu invocado requiere adjudicación manual.')}
+ }
+ if(['wizard','sorcerer','warlock'].includes(classId)||classId==='fighter'&&subclass==='Caballero Arcano'||classId==='rogue'&&subclass==='Embaucador Arcano'){
+  const resource=classId==='warlock'?'pact':'slot3'
+  if(resources[resource]&&(classId!=='warlock'||resources.pact.level>=3))common('counterspell','Contrahechizo (Counterspell)','reaction',{range:60,dc,resource,resourceCost:1,spell:true,slotLevel:3,description:'Reacción automática solo ante un conjuro identificado. TS CON del lanzador; no anula ataques mágicos genéricos.'})
+ }
  if(classId==='artificer'&&level>=5&&['Armero','Herrero de Batalla'].includes(subclass))for(const a of actions)if(a.weapon)a.strikes=2
  if(classId==='artificer'&&level>=3&&subclass==='Alquimista'){word();saveSpell('alchemist-cloud','Nube tóxica (perfil sugerido)','3d8','poison',60,'con',3)}
  if(classId==='artificer'&&level>=3&&subclass==='Artillero'){resources.cannon={label:'Cañón · activaciones estimadas',max:Math.max(1,level)};common('cannon','Cañón de fuerza (perfil sugerido)','attack',{dice:level>=9?'3d8':'2d8',damageType:'force',range:120,bonus:spellBonus,resource:'cannon',resourceCost:1,economy:'bonus'})}
@@ -159,7 +229,7 @@ export function buildCharacterPool({classId,subclass='',level=1,modifiers={}}){
  if(level>=3&&classId==='warlock'&&subclass==='Celestial')saveSpell('celestial-flame','Columna de llamas · Celestial','5d6','fire',60,'dex',5,{...aoe(10),extraDamage:[{dice:'5d6',type:'radiant'}]})
  if(level>=3&&subclass===cls?.subclasses[0]){
   switch(classId){
-   case 'cleric':resources.channel={label:'Canalizar divinidad',max:level>=18?4:level>=6?3:2};common('preserve-life','Preservar vida (objetivo único)','heal',{dice:String(5*level),range:30,resource:'channel',resourceCost:1,maxHealFraction:.5,description:'Distribución entre varios objetivos e inmunidades especiales se resuelven manualmente.'});break
+   case 'cleric':common('preserve-life','Preservar vida (objetivo único)','heal',{dice:String(5*level),range:30,resource:'channel',resourceCost:1,maxHealFraction:.5,description:'Distribución entre varios objetivos e inmunidades especiales se resuelven manualmente.'});break
    case 'fighter':for(const a of actions)if(a.weapon)a.critMin=19;notes.push('Campeón: las armas propuestas tienen crítico desde 19.');break
    case 'monk':if(resources.focus)control('open-hand','Técnica de mano abierta (control simplificado)','dex',5,'focus','slowed');break
    case 'druid':if(resources.slot2)spell('land-ray','Conjuro de tierra (perfil sugerido)','save','2d8','cold',60,'con',2,{half:true,description:'Arquetipo de simulación, no rasgo automático oficial.'});break
@@ -180,7 +250,7 @@ export function buildCharacterPool({classId,subclass='',level=1,modifiers={}}){
  }else if(level>=3&&subclass==='Misericordia'&&classId==='monk'&&resources.focus){
   const die=level>=17?12:level>=11?10:level>=5?8:6
   common('healing-hand','Mano sanadora','heal',{dice:addMod('1d'+die,mods.wis),range:5,resource:'focus',resourceCost:1,description:'Curación de un objetivo al toque.'})
- }else if(subclass)notes.push(level<3?'El SRD 2024 incorpora subclase desde nivel 3.':'Subclase personalizada: agrega habilidades propias al perfil.')
+ }else if(subclass&&!['Maestro de Batalla','Guerrero Psiónico','Círculo de la Luna','Círculo de las Estrellas','Círculo del Mar','Círculo de las Esporas (2014)','Círculo de los Sueños (2014)','Círculo del Fuego Salvaje (2014)','Dominio de la Luz','Dominio de la Guerra'].includes(subclass))notes.push(level<3?'El SRD 2024 incorpora subclase desde nivel 3.':'Subclase personalizada: agrega habilidades propias al perfil.')
  if(Object.keys(resources).some(k=>k.startsWith('slot')||k==='pact'))notes.push('Conjuros y perfiles sugeridos: no equivalen a una lista legal completa. Comparten espacios; concentración y efectos persistentes requieren al DM.')
  return {classId,subclass,level,mods,pb,resources,actions,notes}
 }
@@ -189,7 +259,7 @@ export function mergePool(profile,pool,ids=pool.actions.map(a=>a.templateId)){
  const seen=new Set(existing.flatMap(a=>[a.templateId,a.name,a.name==='Esquivar'?'dodge':null]).filter(Boolean))
  const additions=pool.actions.filter(a=>ids.includes(a.templateId)&&!seen.has(a.templateId)&&!seen.has(a.name)).slice(0,Math.max(0,MAX_ACTIONS-existing.length))
  const resources={...pool.resources,...(profile?.resources??{})}
- return {...profile,characterClass:pool.classId,subclass:pool.subclass,modifiers:pool.mods,resources,actions:[...existing,...additions],poolLevel:pool.level,poolClass:pool.classId}
+ return {...profile,characterClass:pool.classId,subclass:pool.subclass,modifiers:pool.mods,resources,actions:[...existing,...additions],poolLevel:pool.level,poolClass:pool.classId,poolVersion:POOL_VERSION,healThreshold:profile?.characterClass===pool.classId?(profile?.healThreshold??defaultHealingThreshold(pool.classId)):defaultHealingThreshold(pool.classId)}
 }
 
 // Refresh auto-generated actions when the level/class changes. Preserve homebrew
@@ -209,5 +279,5 @@ export function refreshPool(profile,pool,previous=null){
  const resources={...Object.fromEntries(Object.entries(profile?.resources??{}).filter(([k])=>!previous?.resources?.[k]&&!pool.resources[k])),...pool.resources}
  // Explicit custom caps are respected if the class and level haven't changed.
  if(profile?.poolLevel===pool.level&&profile?.poolClass===pool.classId)for(const [key,r] of Object.entries(profile.resources??{}))if(resources[key]&&previous?.resources?.[key]&&r.max!==previous.resources[key].max)resources[key]={...resources[key],max:r.max}
- return {...profile,speed:profile?.speed??30,characterClass:pool.classId,subclass:pool.subclass,modifiers:pool.mods,saves:profile?.saves??pool.mods,resources,actions:[...custom,...generated,...extras].slice(0,MAX_ACTIONS),poolLevel:pool.level,poolClass:pool.classId}
+ return {...profile,speed:profile?.speed??30,characterClass:pool.classId,subclass:pool.subclass,modifiers:pool.mods,saves:profile?.saves??pool.mods,resources,actions:[...custom,...generated,...extras].slice(0,MAX_ACTIONS),poolLevel:pool.level,poolClass:pool.classId,poolVersion:POOL_VERSION,healThreshold:profile?.characterClass===pool.classId?(profile?.healThreshold??defaultHealingThreshold(pool.classId)):defaultHealingThreshold(pool.classId)}
 }
