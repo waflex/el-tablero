@@ -23,7 +23,7 @@ export function getTokenImages(creature,tokenImages={}){
  if(typeof creature?.img_url==='string'&&creature.img_url.startsWith('https://'))candidates.push(creature.img_url)
  // Never query the creature mirror with a player's personal character name.
  const name=creature?.nombre
- if(creature?.slug&&typeof name==='string'&&name.trim()){
+ if(creature?.catalog!=='5etools'&&creature?.slug&&typeof name==='string'&&name.trim()){
   const modern=/2024/i.test(creature.slug+' '+(creature.source??''))
   const sources=modern?['XMM','MM']:['MM','XMM']
   for(const source of sources)candidates.push(MIRROR+'/'+source+'/'+encodeURIComponent(name)+'.webp')

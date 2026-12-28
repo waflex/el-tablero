@@ -142,3 +142,7 @@ body{background:radial-gradient(ellipse at 6% 0,#314668 0,transparent 44%),radia
 .map-token.ally .portrait{border-color:var(--c-magic);box-shadow:0 0 7px #6ccce855,0 2px 4px #050a15}
 .map-token.enemy .portrait{border-color:var(--c-red);box-shadow:0 0 7px #ff9f9244,0 2px 4px #050a15}
 @media(max-width:600px){.creature-gallery{grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr));gap:10px}.encounter-art{height:130px}.encounter-card-body{padding:9px}.detail .detail-artwork{height:180px}}
+.catalog-controls{display:grid;grid-template-columns:minmax(175px,1fr) minmax(175px,1fr) minmax(220px,1.35fr);gap:12px;align-items:end;margin:18px 0 6px}
+.catalog-controls label{margin-bottom:0;min-width:0}.catalog-controls select{max-width:100%}.catalog-note{margin:12px 0 18px;padding:10px 14px;background:var(--c-inset);border-left:2px solid var(--c-magic)}
+.catalog-actions{margin-top:12px}.bestiary-card .mini-stats b{font-size:11px;overflow-wrap:anywhere}.bestiary-page a:not(.button):not(.bestiary-image){color:var(--c-magic)}.button[href]{text-decoration:none}
+@media(max-width:700px){.catalog-controls{grid-template-columns:1fr}.catalog-controls label{margin-bottom:4px}}

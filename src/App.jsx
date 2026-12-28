@@ -8,6 +8,7 @@ import Party, {loadParties} from './ui/Party'
 import MonsterModal from './components/MonsterModal'
 import { THEMES, CONDITIONS } from './data/gameData'
 import { getCreatures } from './ui/bestiary'
+import { getFiveToolsBooks, getFiveToolsCreatures } from './services/fivetools'
 import {budgetFor, creatureXP, difficultyLabels, formatCR, pickEncounter, summarize} from './ui/encounter'
 const initial={edition:'2024',players:4,level:5,difficulty:2,monsterCount:5,theme:'dungeon',conditions:[],extraContext:''}
 const tabs=[['constructor','Constructor','sword'],['bestiary','Bestiario','book'],['parties','Mis parties','party'],['simulator','Simulador','map']]
@@ -40,13 +41,50 @@ function CreatureList({monsters,onSelect,selected,onQty,onRemove,tokenImages}){
 }
 function Detail({monster,onModal,tokenImages,onSetToken,onResetToken}) {
  if(!monster)return <aside className="panel detail empty-detail"><Icon name="book" size={48}/><h2>Ficha del bestiario</h2><p>Selecciona una criatura para consultar sus atributos y acciones.</p></aside>
- return <aside className="panel detail"><p className="eyebrow">03 · FICHA DE CRIATURA</p><Portrait creature={monster} className="portrait-large artwork detail-artwork" tokenImages={tokenImages}/><h2>{monster.nombre}</h2><p className="subtle">{monster.tamaño} · {monster.tipo} · {monster.source}</p><div className="ornament"/><div className="stats"><span><small>CR</small><b>{formatCR(monster.cr)}</b></span><span><small>PV</small><b>{monster.hp??'—'}</b></span><span><small>CA</small><b>{monster.ca??'—'}</b></span></div><p>Velocidad: {monster.velocidad||'—'}</p><h3>Atributos</h3><div className="ability-grid">{[['FUE','str'],['DES','dex'],['CON','con'],['INT','int'],['SAB','wis'],['CAR','cha']].map(([l,k])=><span key={k}><small>{l}</small><strong>{monster[k]??'—'}</strong></span>)}</div><h3>Rasgos y acciones</h3><ul className="action-list">{[...(monster.accionesEspeciales??[]),...(monster.acciones??[])].slice(0,5).map((a,i)=><li key={i}>{a.name}</li>)}</ul><button className="button wide" onClick={()=>onModal(monster)}><Icon name="book"/> Ficha completa</button><div className="ornament"/><TokenGenerator creature={monster} tokenImages={tokenImages} onSet={onSetToken} onReset={onResetToken}/><p className="subtle small">Datos: Open5e. Retrato de Open5e, mirror externo o SVG original. El token circular usa la misma fuente.</p></aside>
+ return <aside className="panel detail"><p className="eyebrow">03 · FICHA DE CRIATURA</p><Portrait creature={monster} className="portrait-large artwork detail-artwork" tokenImages={tokenImages}/><h2>{monster.nombre}</h2><p className="subtle">{monster.tamaño} · {monster.tipo} · {monster.source}</p><div className="ornament"/><div className="stats"><span><small>CR</small><b>{formatCR(monster.cr)}</b></span><span><small>PV</small><b>{monster.hp??'—'}</b></span><span><small>CA</small><b>{monster.ca??'—'}</b></span></div><p>Velocidad: {monster.velocidad||'—'}</p><h3>Atributos</h3><div className="ability-grid">{[['FUE','str'],['DES','dex'],['CON','con'],['INT','int'],['SAB','wis'],['CAR','cha']].map(([l,k])=><span key={k}><small>{l}</small><strong>{monster[k]??'—'}</strong></span>)}</div>{monster.catalog==='5etools'?<><h3>Ficha de origen</h3><p>{monster.source_label}{monster.source_page?' · p. '+monster.source_page:''}.</p><a className="button wide" href={monster.source_url} target="_blank" rel="noopener noreferrer"><Icon name="book"/> Leer ficha en 5e.tools ↗</a></>:<><h3>Rasgos y acciones</h3><ul className="action-list">{[...(monster.accionesEspeciales??[]),...(monster.acciones??[])].slice(0,5).map((a,i)=><li key={i}>{a.name}</li>)}</ul><button className="button wide" onClick={()=>onModal(monster)}><Icon name="book"/> Ficha completa</button></>}<div className="ornament"/><TokenGenerator creature={monster} tokenImages={tokenImages} onSet={onSetToken} onReset={onResetToken}/><p className="subtle small">Datos: {monster.catalog==='5etools'?'catálogo de referencia 5e.tools':'Open5e'}. Retrato externo o SVG original; el token circular usa la misma imagen.</p></aside>
 }
 function Bestiary({edition,onEdition,add,onModal,tokenImages}){
  const [query,setQuery]=useState(''),[results,setResults]=useState([]),[error,setError]=useState(''),[loading,setLoading]=useState(true)
- const [page,setPage]=useState(1),[more,setMore]=useState(false)
- useEffect(()=>{const c=new AbortController();setLoading(true);setError('');const t=setTimeout(()=>{getCreatures({edition,query,page,signal:c.signal,limit:24}).then(d=>{setResults(d.rows);setMore(d.next)}).catch(e=>{if(e.name!=='AbortError')setError(e.message)}).finally(()=>{if(!c.signal.aborted)setLoading(false)})},250);return()=>{clearTimeout(t);c.abort()}},[edition,query,page])
- return <div className="panel bestiary-page"><div className="section-head"><div><p className="eyebrow">ARCHIVO DE CRIATURAS</p><h1>Bestiario</h1><p>Explora criaturas del SRD y añádelas a tu encuentro.</p></div><label>Reglamento<select value={edition} onChange={e=>{onEdition(e.target.value);setPage(1)}}><option value="2024">2024</option><option value="2014">2014</option></select></label></div><input className="search" placeholder="Buscar criaturas por nombre en inglés…" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} aria-label="Buscar criaturas"/>{loading&&<p className="subtle" role="status">Consultando Open5e…</p>}{error&&<p className="error" role="alert">{error}</p>} {!loading&&!results.length&&<p>No hay resultados.</p>}<div className="bestiary-grid">{results.map(m=><article key={m.slug} className="bestiary-card"><button className="bestiary-image" onClick={()=>onModal(m)}><Portrait className="artwork" creature={m} tokenImages={tokenImages}/></button><div className="card-copy"><p className="eyebrow">CR {formatCR(m.cr)} · {fmt(creatureXP(m))} XP</p><h3>{m.nombre}</h3><p>{m.tipo}</p><div className="flex-actions"><button className="button" onClick={()=>onModal(m)}>Ficha</button><button className="button primary" onClick={()=>add(m)}>+ Añadir</button></div></div></article>)}</div><div className="flex-actions pagination"><button className="button" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page}</span><button className="button" disabled={!more||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div><p className="subtle small">Fuentes: Open5e · SRD. Contenido propio e importación de compendios: fase posterior.</p></div>
+ const [page,setPage]=useState(1),[more,setMore]=useState(false),[count,setCount]=useState(0)
+ const [catalog,setCatalog]=useState('open5e'),[books,setBooks]=useState([]),[book,setBook]=useState(edition==='2024'?'XMM':'MM'),[bookError,setBookError]=useState('')
+ useEffect(()=>{
+  if(catalog!=='5etools')return
+  const c=new AbortController()
+  setBookError('')
+  getFiveToolsBooks(c.signal).then(data=>{if(!c.signal.aborted)setBooks(data)}).catch(e=>{if(!c.signal.aborted)setBookError(e.message)})
+  return()=>c.abort()
+ },[catalog])
+ useEffect(()=>{
+  const c=new AbortController();setLoading(true);setError('');setResults([]);setMore(false);setCount(0)
+  if(catalog==='5etools'&&!books.some(b=>b.code===book))return()=>c.abort()
+  const t=setTimeout(()=>{
+   const options={edition,query,page,signal:c.signal,limit:24}
+   const pending=catalog==='5etools'?getFiveToolsCreatures({...options,book}):getCreatures(options)
+   pending.then(d=>{if(!c.signal.aborted){setResults(d.rows);setMore(d.next);setCount(d.count)}})
+    .catch(e=>{if(!c.signal.aborted)setError(e.message)})
+    .finally(()=>{if(!c.signal.aborted)setLoading(false)})
+  },250)
+  return()=>{clearTimeout(t);c.abort()}
+ },[edition,query,page,catalog,book,books])
+ return <div className="panel bestiary-page">
+  <div className="section-head"><div><p className="eyebrow">ARCHIVO DE CRIATURAS</p><h1>Bestiario</h1><p>Consulta el catálogo y añade criaturas a tu encuentro.</p></div></div>
+  <div className="catalog-controls">
+   <label>Fuente<select value={catalog} onChange={e=>{setCatalog(e.target.value);setPage(1);setBook(edition==='2024'?'XMM':'MM')}}><option value="open5e">Open5e · SRD</option><option value="5etools">5e.tools · Referencias por libro</option></select></label>
+   {catalog==='open5e'?<label>Reglamento<select value={edition} onChange={e=>{onEdition(e.target.value);setPage(1)}}><option value="2024">2024</option><option value="2014">2014</option></select></label>:<label>Libro<select value={book} disabled={!books.length} onChange={e=>{setBook(e.target.value);setPage(1)}}>{!books.length&&<option value={book}>Cargando fuentes…</option>}{books.map(b=><option key={b.code} value={b.code}>{b.label===b.code?b.code:b.label+' · '+b.code}</option>)}</select></label>}
+   <label>Buscar criatura<input placeholder="Nombre en inglés…" value={query} onChange={e=>{setQuery(e.target.value);setPage(1)}} aria-label="Buscar criaturas"/></label>
+  </div>
+  {catalog==='5etools'&&<p className="small catalog-note">Filtra dentro del libro seleccionado. Se muestran estadísticas para encuentros y un enlace a la ficha original. Las reglas del constructor siguen siendo D&D {edition}.</p>}
+  {bookError&&<p className="error" role="alert">{bookError} Puedes volver a Open5e.</p>}
+  {loading&&!bookError&&<p className="subtle" role="status">Consultando {catalog==='5etools'?'5e.tools':'Open5e'}…</p>}
+  {error&&<p className="error" role="alert">{error}</p>}
+  {!loading&&!error&&<p className="subtle small">{fmt(count)} criaturas encontradas{catalog==='5etools'?' · '+book:''}.</p>}
+  {!loading&&!error&&!results.length&&<p>No hay resultados.</p>}
+  <div className="bestiary-grid">{results.map(m=><article key={m.slug} className="bestiary-card">
+    {m.catalog==='5etools'?<a className="bestiary-image" href={m.source_url} target="_blank" rel="noopener noreferrer" aria-label={'Ver '+m.nombre+' en 5e.tools'}><Portrait className="artwork" creature={m} tokenImages={tokenImages}/></a>:<button className="bestiary-image" onClick={()=>onModal(m)}><Portrait className="artwork" creature={m} tokenImages={tokenImages}/></button>}
+    <div className="card-copy"><p className="eyebrow">CR {formatCR(m.cr)} · {m.encounter_ready===false?'Sin XP fija':fmt(creatureXP(m))+' XP'}</p><h3>{m.nombre}</h3><p>{m.tipo} · {m.catalog==='5etools'?m.source_code:m.source}</p><div className="mini-stats"><span><small>PV</small><b>{m.hp??'—'}</b></span><span><small>CA</small><b>{m.ca??'—'}</b></span><span><small>Tamaño</small><b>{m.tamaño||'—'}</b></span></div><div className="flex-actions catalog-actions">{m.catalog==='5etools'?<a className="button" href={m.source_url} target="_blank" rel="noopener noreferrer">Ficha ↗</a>:<button className="button" onClick={()=>onModal(m)}>Ficha</button>}<button className="button primary" onClick={()=>add(m)} disabled={m.encounter_ready===false}>+ Añadir</button></div>{m.encounter_ready===false&&<p className="small">Estadísticas variables o incompletas; solo referencia.</p>}</div></article>)}</div>
+  <div className="flex-actions pagination"><button className="button" disabled={page<=1||loading} onClick={()=>setPage(p=>p-1)}>Anterior</button><span>Página {page}</span><button className="button" disabled={!more||loading} onClick={()=>setPage(p=>p+1)}>Siguiente</button></div>
+  <p className="subtle small">Fuentes: <a href="https://open5e.com" target="_blank" rel="noopener noreferrer">Open5e</a> · <a href="https://5e.tools/bestiary.html" target="_blank" rel="noopener noreferrer">5e.tools</a>. No se almacenan textos de manuales externos.</p>
+ </div>
 }
 export default function App(){
  const [view,setView]=useState('constructor'),[params,setParams]=useState(initial),[monsters,setMonsters]=useState([]),[selected,setSelected]=useState(null),[modal,setModal]=useState(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[name,setName]=useState('Nuevo encuentro')
@@ -86,6 +124,6 @@ export default function App(){
  {view==='bestiary'&&<Bestiary edition={params.edition} onEdition={edition=>setParams(s=>({...s,edition,difficulty:Math.min(s.difficulty,edition==='2024'?3:4)}))} add={add} onModal={setModal} tokenImages={tokenImages}/>}
  {view==='parties'&&<Party parties={parties} setParties={setParties} activeId={activeId} setActiveId={setActiveId} onUse={useParty} tokenImages={tokenImages} onSetToken={onSetToken} onResetToken={onResetToken}/>}
  {view==='simulator'&&<Simulator party={party} monsters={monsters} onBack={()=>setView('constructor')} tokenImages={tokenImages}/>}</main>
- <footer>El Tablero · Propuesta UI · Contenido de Open5e / SRD · Sin conexión a servicios de IA desde el navegador.</footer>
+ <footer>El Tablero · Propuesta UI · Contenido de Open5e / SRD y referencias externas · Sin conexión a servicios de IA desde el navegador.</footer>
  {modal&&<MonsterModal monster={modal} onClose={()=>setModal(null)} tokenImages={tokenImages}/>}</div>
 }
